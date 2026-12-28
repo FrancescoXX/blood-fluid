@@ -1,0 +1,6 @@
+Package {
+    name: "fluid"
+    version: "1.0.0"
+    entry: "fluid.main"
+    ffi: Ffi { symbols: ["fluid_*"] }
+}

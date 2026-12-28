@@ -1,0 +1,137 @@
+namespace fluid
+
+pub fn main() -> u8 { 0 }
+
+@export("fluid_init")
+pub fn fluid_init(width: f32, height: f32, mobile: u32, seed: u32) -> u64 {
+    let e = engine_new(width, height, mobile != 0, seed.to_u64() + 1)
+    std.hot.box_new(move e)
+}
+
+@export("fluid_resize")
+pub fn fluid_resize(h: u64, width: f32, height: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_resize(mut e, width, height) })
+}
+
+@export("fluid_tick")
+pub fn fluid_tick(h: u64, dt: f32) -> u32 {
+    std.hot.with_box_mut(h, { mut e: Engine =>
+        engine_tick(mut e, dt)
+        e.cmds.len().to_u32()
+    })
+}
+
+@export("fluid_copy_cmds")
+pub fn fluid_copy_cmds(h: u64, mut out: [f32]) -> u32 {
+    std.hot.with_box(h, { e: Engine =>
+        let n = if e.cmds.len() < out.len() { e.cmds.len() } else { out.len() }
+        for i in 0..n {
+            out[i] = e.cmds[i]
+        }
+        n.to_u32()
+    })
+}
+
+@export("fluid_pointer_down")
+pub fn fluid_pointer_down(h: u64, id: i32, x: f32, y: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_pointer_down(mut e, id, x, y) })
+}
+
+@export("fluid_pointer_move")
+pub fn fluid_pointer_move(h: u64, id: i32, x: f32, y: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_pointer_move(mut e, id, x, y) })
+}
+
+@export("fluid_pointer_up")
+pub fn fluid_pointer_up(h: u64, id: i32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_pointer_up(mut e, id) })
+}
+
+@export("fluid_set_param")
+pub fn fluid_set_param(h: u64, id: u32, value: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_set_param(mut e, id, value) })
+}
+
+@export("fluid_get_param")
+pub fn fluid_get_param(h: u64, id: u32) -> f32 {
+    std.hot.with_box(h, { e: Engine => engine_get_param(e, id) })
+}
+
+@export("fluid_set_preset")
+pub fn fluid_set_preset(h: u64, id: u32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_apply_preset(mut e, id) })
+}
+
+@export("fluid_toggle_3d")
+pub fn fluid_toggle_3d(h: u64) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_toggle_3d(mut e) })
+}
+
+@export("fluid_toggle_pause")
+pub fn fluid_toggle_pause(h: u64) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_toggle_pause(mut e) })
+}
+
+@export("fluid_toggle_bloom")
+pub fn fluid_toggle_bloom(h: u64) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_toggle_bloom(mut e) })
+}
+
+@export("fluid_clear")
+pub fn fluid_clear(h: u64) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_clear(mut e) })
+}
+
+@export("fluid_burst")
+pub fn fluid_burst(h: u64) {
+    std.hot.with_box_mut(h, { mut e: Engine =>
+        let n = 8 + e.rng.below(10).to_u32()
+        engine_burst(mut e, n)
+    })
+}
+
+@export("fluid_orbit")
+pub fn fluid_orbit(h: u64, dx: f32, dy: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_orbit(mut e, dx, dy) })
+}
+
+@export("fluid_zoom")
+pub fn fluid_zoom(h: u64, delta: f32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_zoom(mut e, delta) })
+}
+
+@export("fluid_hit")
+pub fn fluid_hit(h: u64, ndc_x: f32, ndc_y: f32, mut out: [f32]) -> u32 {
+    std.hot.with_box(h, { e: Engine =>
+        if out.len() < 3 {
+            0
+        } else {
+            if e.mode_3d {
+                let hit = camera_hit_uv(e.camera, ndc_x, ndc_y, e.aspect)
+                out[0] = if hit.0 { 1.0 } else { 0.0 }
+                out[1] = hit.1
+                out[2] = hit.2
+            } else {
+                out[0] = 1.0
+                out[1] = ndc_x * 0.5 + 0.5
+                out[2] = ndc_y * 0.5 + 0.5
+            }
+            1
+        }
+    })
+}
+
+@export("fluid_sim_res")
+pub fn fluid_sim_res(h: u64) -> u32 {
+    std.hot.with_box(h, { e: Engine => engine_sim_res(e) })
+}
+
+@export("fluid_dye_res")
+pub fn fluid_dye_res(h: u64) -> u32 {
+    std.hot.with_box(h, { e: Engine => engine_dye_res(e) })
+}
+
+@export("fluid_mode_3d")
+pub fn fluid_mode_3d(h: u64) -> u32 {
+    std.hot.with_box(h, { e: Engine => if e.mode_3d { 1 } else { 0 } })
+}

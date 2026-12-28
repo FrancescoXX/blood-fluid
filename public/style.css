@@ -1,0 +1,143 @@
+:root {
+  --glass: rgba(12, 8, 12, 0.46);
+  --line: rgba(255, 214, 214, 0.16);
+  --text: #f6ecec;
+  --muted: rgba(246, 236, 236, 0.62);
+  --accent: #ff2a3c;
+  --accent-2: #ff7a6a;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050204;
+  color: var(--text);
+  user-select: none;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.boot, .error {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  background: radial-gradient(circle at 50% 40%, #2a060c, #050204 62%);
+  z-index: 5;
+  text-align: center;
+}
+.boot-mark {
+  letter-spacing: 0.42em;
+  font-weight: 700;
+  font-size: 28px;
+}
+.boot-sub, .hint { color: var(--muted); font-size: 13px; }
+.hidden { display: none !important; }
+
+.topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 18px 20px;
+  pointer-events: none;
+  z-index: 3;
+}
+.brand-kicker {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-2);
+}
+h1 {
+  margin: 4px 0 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.badges { display: flex; gap: 8px; }
+.badge {
+  pointer-events: none;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(16px);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.hud {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  width: min(360px, calc(100vw - 32px));
+  z-index: 4;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(22px) saturate(1.3);
+  overflow: hidden;
+}
+.hud.collapsed .hud-body { display: none; }
+.hud-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 10px 14px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.hud-body { padding: 0 14px 14px; display: grid; gap: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip, .btn {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 7px 11px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.chip.active, .btn.active {
+  background: linear-gradient(180deg, rgba(255, 42, 60, 0.9), rgba(140, 10, 24, 0.9));
+  border-color: rgba(255, 120, 120, 0.5);
+}
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.hint { margin: 2px 0 0; line-height: 1.4; }
+
+@media (max-width: 640px) {
+  h1 { font-size: 22px; }
+  .topbar { padding: 12px; }
+  .hud { left: 10px; right: 10px; bottom: 10px; width: auto; }
+  .hud-body { max-height: 42vh; overflow: auto; }
+}

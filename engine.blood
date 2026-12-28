@@ -1,0 +1,437 @@
+namespace fluid
+
+@derive(Copy)
+pub struct Pointer {
+    pub id: i32
+    pub x: f32
+    pub y: f32
+    pub px: f32
+    pub py: f32
+    pub down: bool
+    pub moved: bool
+    pub r: f32
+    pub g: f32
+    pub b: f32
+}
+
+@derive(Copy)
+pub struct Splat {
+    pub x: f32
+    pub y: f32
+    pub dx: f32
+    pub dy: f32
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub radius: f32
+}
+
+pub struct Engine {
+    pub width: f32
+    pub height: f32
+    pub aspect: f32
+    pub time: f32
+    pub idle: f32
+    pub paused: bool
+    pub mode_3d: bool
+    pub bloom_on: bool
+    pub sunrays_on: bool
+    pub shading_on: bool
+    pub attract: bool
+    pub mobile: bool
+    pub clear_pending: bool
+    pub burst_pending: u32
+    pub curl: f32
+    pub viscosity: f32
+    pub vel_dissipation: f32
+    pub dye_dissipation: f32
+    pub splat_radius: f32
+    pub splat_force: f32
+    pub bloom: f32
+    pub sunrays: f32
+    pub pressure: f32
+    pub pressure_iters: u32
+    pub preset_id: u32
+    pub color_t: f32
+    pub camera: Camera
+    pub rng: std.rand.Rng
+    pub pointers: Vec<Pointer>
+    pub splats: Vec<Splat>
+    pub cmds: Vec<f32>
+}
+
+pub fn pointer_blank() -> Pointer {
+    Pointer {
+        id: -1,
+        x: 0.0, y: 0.0, px: 0.0, py: 0.0,
+        down: false, moved: false,
+        r: 1.0, g: 0.2, b: 0.2,
+    }
+}
+
+pub fn engine_new(width: f32, height: f32, mobile: bool, seed: u64) -> Engine {
+    let w = if width < 1.0 { 1.0 } else { width }
+    let h = if height < 1.0 { 1.0 } else { height }
+    let p = blood()
+    Engine {
+        width: w,
+        height: h,
+        aspect: w / h,
+        time: 0.0,
+        idle: 0.0,
+        paused: false,
+        mode_3d: true,
+        bloom_on: true,
+        sunrays_on: true,
+        shading_on: true,
+        attract: true,
+        mobile,
+        clear_pending: false,
+        burst_pending: 9,
+        curl: p.curl,
+        viscosity: 0.04,
+        vel_dissipation: p.vel_dissipation,
+        dye_dissipation: p.dye_dissipation,
+        splat_radius: 0.28,
+        splat_force: 6200.0,
+        bloom: p.bloom,
+        sunrays: p.sunrays,
+        pressure: 0.8,
+        pressure_iters: if mobile { 14 } else { 22 },
+        preset_id: 0,
+        color_t: 0.0,
+        camera: camera_default(),
+        rng: std.rand.seeded(seed),
+        pointers: [],
+        splats: [],
+        cmds: Vec.with_capacity(1024),
+    }
+}
+
+pub fn engine_resize(mut e: Engine, width: f32, height: f32) {
+    e.width = if width < 1.0 { 1.0 } else { width }
+    e.height = if height < 1.0 { 1.0 } else { height }
+    e.aspect = e.width / e.height
+}
+
+pub fn engine_apply_preset(mut e: Engine, id: u32) {
+    let pid = id % PRESET_COUNT
+    let p = preset(pid)
+    e.preset_id = pid
+    e.curl = p.curl
+    e.dye_dissipation = p.dye_dissipation
+    e.vel_dissipation = p.vel_dissipation
+    e.bloom = p.bloom
+    e.sunrays = p.sunrays
+    e.burst_pending = 8
+    e.clear_pending = true
+}
+
+priv fn engine_color(mut e: Engine) -> (f32, f32, f32) {
+    let p = preset(e.preset_id)
+    let jitter = e.rng.unit_f32() * 0.18
+    mix_swatch(p, e.color_t + jitter)
+}
+
+priv fn find_pointer(e: Engine, id: i32) -> Option<u64> {
+    for i in 0..e.pointers.len() {
+        if e.pointers[i].id == id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn engine_pointer_down(mut e: Engine, id: i32, x: f32, y: f32) {
+    e.attract = false
+    e.idle = 0.0
+    e.camera.auto_orbit = false
+    let col = engine_color(mut e)
+    if find_pointer(e, id) is .Some(i) {
+        e.pointers[i].x = x
+        e.pointers[i].y = y
+        e.pointers[i].px = x
+        e.pointers[i].py = y
+        e.pointers[i].down = true
+        e.pointers[i].moved = false
+        e.pointers[i].r = col.0
+        e.pointers[i].g = col.1
+        e.pointers[i].b = col.2
+    } else {
+        e.pointers.push(Pointer {
+            id,
+            x, y, px: x, py: y,
+            down: true, moved: false,
+            r: col.0, g: col.1, b: col.2,
+        })
+    }
+    // A tap still injects a small bloom of dye.
+    e.splats.push(Splat {
+        x, y,
+        dx: (e.rng.unit_f32() - 0.5) * 80.0,
+        dy: (e.rng.unit_f32() - 0.5) * 80.0,
+        r: col.0 * 0.55, g: col.1 * 0.55, b: col.2 * 0.55,
+        radius: e.splat_radius * 0.72,
+    })
+}
+
+pub fn engine_pointer_move(mut e: Engine, id: i32, x: f32, y: f32) {
+    e.idle = 0.0
+    if find_pointer(e, id) is .Some(i) {
+        if e.pointers[i].down {
+            e.pointers[i].px = e.pointers[i].x
+            e.pointers[i].py = e.pointers[i].y
+            e.pointers[i].x = x
+            e.pointers[i].y = y
+            e.pointers[i].moved = true
+            e.attract = false
+        }
+    } else {
+        engine_pointer_down(mut e, id, x, y)
+    }
+}
+
+pub fn engine_pointer_up(mut e: Engine, id: i32) {
+    if find_pointer(e, id) is .Some(i) {
+        e.pointers[i].down = false
+        e.pointers[i].moved = false
+    }
+}
+
+pub fn engine_set_param(mut e: Engine, id: u32, value: f32) {
+    match id {
+        0 => { e.curl = std.f32.clamp(value, 0.0, 50.0) },
+        1 => { e.viscosity = std.f32.clamp(value, 0.0, 1.0) },
+        2 => { e.vel_dissipation = std.f32.clamp(value, 0.0, 4.0) },
+        3 => { e.dye_dissipation = std.f32.clamp(value, 0.0, 4.0) },
+        4 => { e.splat_radius = std.f32.clamp(value, 0.05, 1.0) },
+        5 => { e.bloom = std.f32.clamp(value, 0.0, 2.0) },
+        6 => { e.splat_force = std.f32.clamp(value, 500.0, 12000.0) },
+        7 => { e.sunrays = std.f32.clamp(value, 0.0, 2.0) },
+        _ => {},
+    }
+}
+
+pub fn engine_get_param(e: Engine, id: u32) -> f32 {
+    match id {
+        0 => e.curl,
+        1 => e.viscosity,
+        2 => e.vel_dissipation,
+        3 => e.dye_dissipation,
+        4 => e.splat_radius,
+        5 => e.bloom,
+        6 => e.splat_force,
+        7 => e.sunrays,
+        8 => if e.mode_3d { 1.0 } else { 0.0 },
+        9 => if e.paused { 1.0 } else { 0.0 },
+        10 => e.preset_id.to_f32(),
+        11 => if e.bloom_on { 1.0 } else { 0.0 },
+        12 => if e.attract { 1.0 } else { 0.0 },
+        _ => 0.0,
+    }
+}
+
+pub fn engine_toggle_3d(mut e: Engine) {
+    e.mode_3d = !e.mode_3d
+}
+
+pub fn engine_toggle_pause(mut e: Engine) {
+    e.paused = !e.paused
+}
+
+pub fn engine_toggle_bloom(mut e: Engine) {
+    e.bloom_on = !e.bloom_on
+}
+
+pub fn engine_clear(mut e: Engine) {
+    e.clear_pending = true
+}
+
+pub fn engine_burst(mut e: Engine, count: u32) {
+    let n = if count < 1 { 1 } else { if count > 32 { 32 } else { count } }
+    e.burst_pending += n
+    e.attract = false
+    e.idle = 0.0
+}
+
+pub fn engine_orbit(mut e: Engine, dx: f32, dy: f32) {
+    camera_orbit(mut e.camera, dx, dy)
+}
+
+pub fn engine_zoom(mut e: Engine, delta: f32) {
+    camera_zoom(mut e.camera, delta)
+}
+
+priv fn queue_splat(mut e: Engine, x: f32, y: f32, dx: f32, dy: f32, r: f32, g: f32, b: f32, radius: f32) {
+    if e.splats.len() >= 64 {
+        return
+    }
+    e.splats.push(Splat { x, y, dx, dy, r, g, b, radius })
+}
+
+priv fn emit_burst(mut e: Engine, count: u32) {
+    for _i in 0..count {
+        let x = 0.12 + e.rng.unit_f32() * 0.76
+        let y = 0.12 + e.rng.unit_f32() * 0.76
+        let ang = e.rng.unit_f32() * std.f32.TAU
+        let force = 400.0 + e.rng.unit_f32() * 900.0
+        let col = engine_color(mut e)
+        queue_splat(
+            mut e, x, y,
+            std.f32.cos(ang) * force,
+            std.f32.sin(ang) * force,
+            col.0 * 0.7, col.1 * 0.7, col.2 * 0.7,
+            e.splat_radius * (0.45 + e.rng.unit_f32() * 0.35),
+        )
+    }
+}
+
+priv fn emit_attract(mut e: Engine, dt: f32) {
+    let t = e.time
+    // Two slow orbiting emitters. Dye is injected lightly so the pool stays readable.
+    for k in 0..2 {
+        let phase = t * (0.62 + k.to_f32() * 0.21) + k.to_f32() * 2.4
+        let rad = 0.16 + 0.08 * std.f32.sin(t * 0.55 + k.to_f32())
+        let cx = 0.5 + std.f32.cos(phase) * rad
+        let cy = 0.5 + std.f32.sin(phase * (if k == 1 { -1.15 } else { 1.0 })) * rad
+        let dx = 0.0 - std.f32.sin(phase) * 280.0
+        let dy = std.f32.cos(phase) * 280.0
+        let col = mix_swatch(preset(e.preset_id), e.color_t + k.to_f32() * 0.31)
+        queue_splat(
+            mut e, cx, cy,
+            dx * dt * 60.0, dy * dt * 60.0,
+            col.0 * 0.22, col.1 * 0.22, col.2 * 0.22,
+            e.splat_radius * 0.55,
+        )
+    }
+    if std.f32.fract(t * 0.22) < dt * 0.22 {
+        emit_burst(mut e, 2)
+    }
+}
+
+priv fn gather_pointer_splats(mut e: Engine) {
+    for p in mut e.pointers {
+        if p.down && p.moved {
+            let dx = (p.x - p.px) * e.splat_force * e.aspect
+            let dy = (p.y - p.py) * e.splat_force
+            p.moved = false
+            // Can't push to e.splats while mutating pointers if aliasing forbids it.
+            // Collect after the loop instead.
+            let _ = dx
+            let _ = dy
+        }
+    }
+    // Second pass: emit from recorded deltas.
+    for i in 0..e.pointers.len() {
+        let p = e.pointers[i]
+        if p.down {
+            let dx = (p.x - p.px) * e.splat_force * e.aspect
+            let dy = (p.y - p.py) * e.splat_force
+            if std.f32.abs(dx) + std.f32.abs(dy) > 0.4 {
+                queue_splat(mut e, p.x, p.y, dx, dy, p.r, p.g, p.b, e.splat_radius)
+                e.pointers[i].px = p.x
+                e.pointers[i].py = p.y
+            }
+        }
+    }
+}
+
+priv fn emit_display(mut e: Engine) {
+    let p = preset(e.preset_id)
+    let vp = camera_view_proj(e.camera, e.aspect)
+    let eye = camera_eye(e.camera)
+    e.cmds.push(OP_DISPLAY)
+    e.cmds.push(32.0)
+    e.cmds.push(if e.mode_3d { 1.0 } else { 0.0 })
+    e.cmds.push(if e.shading_on { 1.0 } else { 0.0 })
+    e.cmds.push(if e.bloom_on { 1.0 } else { 0.0 })
+    e.cmds.push(if e.sunrays_on { 1.0 } else { 0.0 })
+    e.cmds.push(p.specular)
+    e.cmds.push(p.sss)
+    e.cmds.push(p.height)
+    e.cmds.push(p.bg_r)
+    e.cmds.push(p.bg_g)
+    e.cmds.push(p.bg_b)
+    e.cmds.push(eye.x)
+    e.cmds.push(eye.y)
+    e.cmds.push(eye.z)
+    e.cmds.push(e.time)
+    e.cmds.push(e.aspect)
+    e.cmds.push(p.bloom_threshold)
+    for i in 0..16 {
+        e.cmds.push(vp[i])
+    }
+}
+
+pub fn engine_tick(mut e: Engine, dt_in: f32) {
+    let dt = std.f32.clamp(dt_in, 0.0, 0.033)
+    e.time += dt
+    e.idle += dt
+    e.color_t += dt * 0.12
+    if e.idle > 4.5 {
+        e.attract = true
+        e.camera.auto_orbit = true
+    }
+    camera_tick(mut e.camera, dt, e.attract && e.mode_3d)
+
+    e.cmds.clear()
+    e.splats.clear()
+
+    if e.clear_pending {
+        emit(mut e.cmds, OP_CLEAR)
+        e.clear_pending = false
+    }
+
+    if e.burst_pending > 0 {
+        emit_burst(mut e, e.burst_pending)
+        e.burst_pending = 0
+    }
+
+    if !e.paused {
+        if e.attract {
+            emit_attract(mut e, dt)
+        }
+        gather_pointer_splats(mut e)
+
+        schedule_step(
+            mut e.cmds,
+            dt,
+            e.vel_dissipation,
+            e.dye_dissipation,
+            e.curl,
+            e.viscosity,
+            e.pressure,
+            e.pressure_iters,
+        )
+
+        for s in e.splats {
+            emit5(mut e.cmds, OP_SPLAT_VEL, s.x, s.y, s.dx, s.dy, s.radius)
+            emit6(mut e.cmds, OP_SPLAT_DYE, s.x, s.y, s.r, s.g, s.b, s.radius)
+        }
+    }
+
+    if e.bloom_on {
+        let p = preset(e.preset_id)
+        emit3(mut e.cmds, OP_BLOOM, p.bloom_threshold, e.bloom, if e.mobile { 5.0 } else { 7.0 })
+    }
+    if e.sunrays_on {
+        emit1(mut e.cmds, OP_SUNRAYS, e.sunrays)
+    }
+    emit_display(mut e)
+}
+
+pub fn engine_copy_cmds(e: Engine, mut out: [f32]) -> u32 {
+    let n = if e.cmds.len() < out.len() { e.cmds.len() } else { out.len() }
+    for i in 0..n {
+        out[i] = e.cmds[i]
+    }
+    n.to_u32()
+}
+
+pub fn engine_sim_res(e: Engine) -> u32 {
+    if e.mobile { 96 } else { 144 }
+}
+
+pub fn engine_dye_res(e: Engine) -> u32 {
+    if e.mobile { 512 } else { 1024 }
+}

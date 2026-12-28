@@ -1,0 +1,166 @@
+namespace fluid
+
+/// Visual preset: dye colors, background, lighting and post defaults.
+pub struct Preset {
+    pub id: u32
+    pub bg_r: f32
+    pub bg_g: f32
+    pub bg_b: f32
+    pub c0r: f32
+    pub c0g: f32
+    pub c0b: f32
+    pub c1r: f32
+    pub c1g: f32
+    pub c1b: f32
+    pub c2r: f32
+    pub c2g: f32
+    pub c2b: f32
+    pub c3r: f32
+    pub c3g: f32
+    pub c3b: f32
+    pub bloom: f32
+    pub bloom_threshold: f32
+    pub specular: f32
+    pub sss: f32
+    pub height: f32
+    pub sunrays: f32
+    pub curl: f32
+    pub dye_dissipation: f32
+    pub vel_dissipation: f32
+}
+
+pub const PRESET_COUNT: u32 = 5
+
+pub fn preset(id: u32) -> Preset {
+    match id {
+        1 => neon(),
+        2 => cyberpunk(),
+        3 => aurora(),
+        4 => chrome(),
+        _ => blood(),
+    }
+}
+
+pub fn blood() -> Preset {
+    Preset {
+        id: 0,
+        bg_r: 0.012, bg_g: 0.002, bg_b: 0.006,
+        c0r: 0.95, c0g: 0.05, c0b: 0.08,
+        c1r: 0.72, c1g: 0.02, c1b: 0.06,
+        c2r: 1.00, c2g: 0.18, c2b: 0.12,
+        c3r: 0.45, c3g: 0.01, c3b: 0.04,
+        bloom: 0.92,
+        bloom_threshold: 0.28,
+        specular: 1.35,
+        sss: 0.85,
+        height: 0.22,
+        sunrays: 0.55,
+        curl: 28.0,
+        dye_dissipation: 0.55,
+        vel_dissipation: 0.18,
+    }
+}
+
+pub fn neon() -> Preset {
+    Preset {
+        id: 1,
+        bg_r: 0.01, bg_g: 0.012, bg_b: 0.03,
+        c0r: 0.10, c0g: 0.95, c0b: 1.00,
+        c1r: 1.00, c1g: 0.12, c1b: 0.85,
+        c2r: 0.35, c2g: 0.25, c2b: 1.00,
+        c3r: 0.15, c3g: 1.00, c3b: 0.55,
+        bloom: 1.15,
+        bloom_threshold: 0.22,
+        specular: 1.05,
+        sss: 0.55,
+        height: 0.20,
+        sunrays: 0.70,
+        curl: 34.0,
+        dye_dissipation: 0.70,
+        vel_dissipation: 0.16,
+    }
+}
+
+pub fn cyberpunk() -> Preset {
+    Preset {
+        id: 2,
+        bg_r: 0.02, bg_g: 0.01, bg_b: 0.04,
+        c0r: 1.00, c0g: 0.85, c0b: 0.12,
+        c1r: 1.00, c1g: 0.15, c1b: 0.55,
+        c2r: 0.10, c2g: 0.95, c2b: 0.95,
+        c3r: 0.55, c3g: 0.10, c3b: 1.00,
+        bloom: 1.05,
+        bloom_threshold: 0.24,
+        specular: 1.20,
+        sss: 0.40,
+        height: 0.20,
+        sunrays: 0.62,
+        curl: 32.0,
+        dye_dissipation: 0.62,
+        vel_dissipation: 0.20,
+    }
+}
+
+pub fn aurora() -> Preset {
+    Preset {
+        id: 3,
+        bg_r: 0.005, bg_g: 0.015, bg_b: 0.03,
+        c0r: 0.15, c0g: 1.00, c0b: 0.55,
+        c1r: 0.20, c1g: 0.55, c1b: 1.00,
+        c2r: 0.65, c2g: 0.25, c2b: 1.00,
+        c3r: 0.10, c3g: 0.90, c3b: 0.85,
+        bloom: 0.88,
+        bloom_threshold: 0.30,
+        specular: 0.75,
+        sss: 0.95,
+        height: 0.22,
+        sunrays: 0.95,
+        curl: 22.0,
+        dye_dissipation: 0.42,
+        vel_dissipation: 0.12,
+    }
+}
+
+pub fn chrome() -> Preset {
+    Preset {
+        id: 4,
+        bg_r: 0.02, bg_g: 0.022, bg_b: 0.028,
+        c0r: 0.92, c0g: 0.95, c0b: 1.00,
+        c1r: 0.55, c1g: 0.62, c1b: 0.72,
+        c2r: 0.75, c2g: 0.82, c2b: 0.90,
+        c3r: 0.35, c3g: 0.45, c3b: 0.70,
+        bloom: 0.70,
+        bloom_threshold: 0.38,
+        specular: 1.85,
+        sss: 0.25,
+        height: 0.20,
+        sunrays: 0.40,
+        curl: 18.0,
+        dye_dissipation: 0.48,
+        vel_dissipation: 0.22,
+    }
+}
+
+/// Cycle through the four dye swatches of a preset.
+pub fn swatch(p: Preset, i: u32) -> (f32, f32, f32) {
+    match i % 4 {
+        1 => (p.c1r, p.c1g, p.c1b),
+        2 => (p.c2r, p.c2g, p.c2b),
+        3 => (p.c3r, p.c3g, p.c3b),
+        _ => (p.c0r, p.c0g, p.c0b),
+    }
+}
+
+pub fn mix_swatch(p: Preset, t: f32) -> (f32, f32, f32) {
+    let u = std.f32.fract(t)
+    let scaled = u * 4.0
+    let i = scaled.to_u32()
+    let f = std.f32.fract(scaled)
+    let a = swatch(p, i)
+    let b = swatch(p, i + 1)
+    (
+        std.f32.lerp(a.0, b.0, f),
+        std.f32.lerp(a.1, b.1, f),
+        std.f32.lerp(a.2, b.2, f),
+    )
+}

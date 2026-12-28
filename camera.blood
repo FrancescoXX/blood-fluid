@@ -1,0 +1,191 @@
+namespace fluid
+
+@derive(Copy)
+pub struct Vec3 {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+@derive(Copy)
+pub struct Camera {
+    pub yaw: f32
+    pub pitch: f32
+    pub dist: f32
+    pub fov: f32
+    pub auto_orbit: bool
+}
+
+pub fn camera_default() -> Camera {
+    Camera {
+        yaw: 0.48,
+        pitch: 0.86,
+        dist: 2.65,
+        fov: 0.78,
+        auto_orbit: true,
+    }
+}
+
+pub fn v3(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3 { x, y, z }
+}
+
+pub fn vadd(a: Vec3, b: Vec3) -> Vec3 {
+    v3(a.x + b.x, a.y + b.y, a.z + b.z)
+}
+
+pub fn vsub(a: Vec3, b: Vec3) -> Vec3 {
+    v3(a.x - b.x, a.y - b.y, a.z - b.z)
+}
+
+pub fn vmul(a: Vec3, s: f32) -> Vec3 {
+    v3(a.x * s, a.y * s, a.z * s)
+}
+
+pub fn vdot(a: Vec3, b: Vec3) -> f32 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+pub fn vcross(a: Vec3, b: Vec3) -> Vec3 {
+    v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+
+pub fn vlen(a: Vec3) -> f32 {
+    std.f32.sqrt(vdot(a, a))
+}
+
+pub fn vnorm(a: Vec3) -> Vec3 {
+    let l = vlen(a)
+    if l < 0.000001 { v3(0.0, 1.0, 0.0) } else { vmul(a, 1.0 / l) }
+}
+
+pub fn camera_eye(c: Camera) -> Vec3 {
+    let cp = std.f32.cos(c.pitch)
+    let sp = std.f32.sin(c.pitch)
+    let cy = std.f32.cos(c.yaw)
+    let sy = std.f32.sin(c.yaw)
+    v3(c.dist * cp * sy, c.dist * sp, c.dist * cp * cy)
+}
+
+pub fn camera_basis(c: Camera) -> (Vec3, Vec3, Vec3, Vec3) {
+    let eye = camera_eye(c)
+    let target = v3(0.0, 0.08, 0.0)
+    let forward = vnorm(vsub(target, eye))
+    let world_up = v3(0.0, 1.0, 0.0)
+    let right = vnorm(vcross(forward, world_up))
+    let up = vnorm(vcross(right, forward))
+    (eye, forward, right, up)
+}
+
+/// Column-major 4x4 multiply: out = a * b
+pub fn mat4_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
+    let out: [f32; 16] = [
+        0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0,
+    ]
+    // Blood arrays may need element writes; build via locals.
+    mat4_mul_write(a, b, out)
+}
+
+priv fn mat4_mul_write(a: [f32; 16], b: [f32; 16], seed: [f32; 16]) -> [f32; 16] {
+    let m00 = a[0] * b[0] + a[4] * b[1] + a[8] * b[2] + a[12] * b[3]
+    let m01 = a[1] * b[0] + a[5] * b[1] + a[9] * b[2] + a[13] * b[3]
+    let m02 = a[2] * b[0] + a[6] * b[1] + a[10] * b[2] + a[14] * b[3]
+    let m03 = a[3] * b[0] + a[7] * b[1] + a[11] * b[2] + a[15] * b[3]
+    let m10 = a[0] * b[4] + a[4] * b[5] + a[8] * b[6] + a[12] * b[7]
+    let m11 = a[1] * b[4] + a[5] * b[5] + a[9] * b[6] + a[13] * b[7]
+    let m12 = a[2] * b[4] + a[6] * b[5] + a[10] * b[6] + a[14] * b[7]
+    let m13 = a[3] * b[4] + a[7] * b[5] + a[11] * b[6] + a[15] * b[7]
+    let m20 = a[0] * b[8] + a[4] * b[9] + a[8] * b[10] + a[12] * b[11]
+    let m21 = a[1] * b[8] + a[5] * b[9] + a[9] * b[10] + a[13] * b[11]
+    let m22 = a[2] * b[8] + a[6] * b[9] + a[10] * b[10] + a[14] * b[11]
+    let m23 = a[3] * b[8] + a[7] * b[9] + a[11] * b[10] + a[15] * b[11]
+    let m30 = a[0] * b[12] + a[4] * b[13] + a[8] * b[14] + a[12] * b[15]
+    let m31 = a[1] * b[12] + a[5] * b[13] + a[9] * b[14] + a[13] * b[15]
+    let m32 = a[2] * b[12] + a[6] * b[13] + a[10] * b[14] + a[14] * b[15]
+    let m33 = a[3] * b[12] + a[7] * b[13] + a[11] * b[14] + a[15] * b[15]
+    let _ = seed
+    [
+        m00, m01, m02, m03,
+        m10, m11, m12, m13,
+        m20, m21, m22, m23,
+        m30, m31, m32, m33,
+    ]
+}
+
+pub fn mat4_perspective(fov: f32, aspect: f32, near: f32, far: f32) -> [f32; 16] {
+    let f = 1.0 / std.f32.tan(fov * 0.5)
+    let nf = 1.0 / (near - far)
+    let a = if aspect < 0.05 { 0.05 } else { aspect }
+    [
+        f / a, 0.0, 0.0, 0.0,
+        0.0, f, 0.0, 0.0,
+        0.0, 0.0, (far + near) * nf, -1.0,
+        0.0, 0.0, 2.0 * far * near * nf, 0.0,
+    ]
+}
+
+pub fn mat4_look_at(eye: Vec3, target: Vec3, up: Vec3) -> [f32; 16] {
+    let f = vnorm(vsub(target, eye))
+    let s = vnorm(vcross(f, up))
+    let u = vcross(s, f)
+    [
+        s.x, u.x, 0.0 - f.x, 0.0,
+        s.y, u.y, 0.0 - f.y, 0.0,
+        s.z, u.z, 0.0 - f.z, 0.0,
+        0.0 - vdot(s, eye), 0.0 - vdot(u, eye), vdot(f, eye), 1.0,
+    ]
+}
+
+pub fn camera_view_proj(c: Camera, aspect: f32) -> [f32; 16] {
+    let eye = camera_eye(c)
+    let view = mat4_look_at(eye, v3(0.0, 0.08, 0.0), v3(0.0, 1.0, 0.0))
+    let proj = mat4_perspective(c.fov, aspect, 0.08, 24.0)
+    mat4_mul(proj, view)
+}
+
+pub fn camera_orbit(mut c: Camera, dx: f32, dy: f32) {
+    c.yaw += dx * 0.0055
+    c.pitch = std.f32.clamp(c.pitch + dy * 0.0045, 0.12, 1.35)
+    c.auto_orbit = false
+}
+
+pub fn camera_zoom(mut c: Camera, delta: f32) {
+    c.dist = std.f32.clamp(c.dist + delta, 1.35, 5.2)
+}
+
+pub fn camera_tick(mut c: Camera, dt: f32, attract: bool) {
+    if c.auto_orbit && attract {
+        c.yaw += dt * 0.12
+        c.pitch = 0.82 + 0.08 * std.f32.sin(c.yaw * 0.7)
+    }
+}
+
+/// Intersect a camera ray through NDC with the fluid plane y = 0.
+/// Returns (hit, u, v) with u/v in 0..1 when the ray hits the pool.
+pub fn camera_hit_uv(c: Camera, ndc_x: f32, ndc_y: f32, aspect: f32) -> (bool, f32, f32) {
+    let basis = camera_basis(c)
+    let eye = basis.0
+    let forward = basis.1
+    let right = basis.2
+    let up = basis.3
+    let tan_half = std.f32.tan(c.fov * 0.5)
+    let a = if aspect < 0.05 { 0.05 } else { aspect }
+    let dir = vnorm(vadd(forward, vadd(vmul(right, ndc_x * tan_half * a), vmul(up, ndc_y * tan_half))))
+    if std.f32.abs(dir.y) < 0.00001 {
+        (false, 0.0, 0.0)
+    } else {
+        let t = (0.0 - eye.y) / dir.y
+        if t < 0.0 {
+            (false, 0.0, 0.0)
+        } else {
+            let hit = vadd(eye, vmul(dir, t))
+            let u = hit.x * 0.5 + 0.5
+            let v = hit.z * 0.5 + 0.5
+            let inside = u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0
+            (inside, std.f32.clamp(u, 0.0, 1.0), std.f32.clamp(v, 0.0, 1.0))
+        }
+    }
+}

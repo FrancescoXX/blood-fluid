@@ -1,0 +1,107 @@
+namespace fluid
+
+/// GPU command opcodes. The JS WebGL2 host executes this stream each frame.
+pub const OP_CLEAR: f32 = 1.0
+pub const OP_ADVECT_VEL: f32 = 2.0
+pub const OP_CURL: f32 = 3.0
+pub const OP_VORTICITY: f32 = 4.0
+pub const OP_VISCOSITY: f32 = 5.0
+pub const OP_DIVERGENCE: f32 = 6.0
+pub const OP_PRESSURE_CLEAR: f32 = 7.0
+pub const OP_PRESSURE: f32 = 8.0
+pub const OP_GRADIENT: f32 = 9.0
+pub const OP_ADVECT_DYE: f32 = 10.0
+pub const OP_SPLAT_VEL: f32 = 11.0
+pub const OP_SPLAT_DYE: f32 = 12.0
+pub const OP_BLOOM: f32 = 13.0
+pub const OP_SUNRAYS: f32 = 14.0
+pub const OP_DISPLAY: f32 = 15.0
+
+pub const PARAM_CURL: u32 = 0
+pub const PARAM_VISCOSITY: u32 = 1
+pub const PARAM_VEL_DISSIPATION: u32 = 2
+pub const PARAM_DYE_DISSIPATION: u32 = 3
+pub const PARAM_SPLAT_RADIUS: u32 = 4
+pub const PARAM_BLOOM: u32 = 5
+pub const PARAM_SPLAT_FORCE: u32 = 6
+pub const PARAM_SUNRAYS: u32 = 7
+
+pub fn emit(mut cmds: Vec<f32>, op: f32) {
+    cmds.push(op)
+    cmds.push(0.0)
+}
+
+pub fn emit1(mut cmds: Vec<f32>, op: f32, a: f32) {
+    cmds.push(op)
+    cmds.push(1.0)
+    cmds.push(a)
+}
+
+pub fn emit2(mut cmds: Vec<f32>, op: f32, a: f32, b: f32) {
+    cmds.push(op)
+    cmds.push(2.0)
+    cmds.push(a)
+    cmds.push(b)
+}
+
+pub fn emit3(mut cmds: Vec<f32>, op: f32, a: f32, b: f32, c: f32) {
+    cmds.push(op)
+    cmds.push(3.0)
+    cmds.push(a)
+    cmds.push(b)
+    cmds.push(c)
+}
+
+pub fn emit5(mut cmds: Vec<f32>, op: f32, a: f32, b: f32, c: f32, d: f32, e: f32) {
+    cmds.push(op)
+    cmds.push(5.0)
+    cmds.push(a)
+    cmds.push(b)
+    cmds.push(c)
+    cmds.push(d)
+    cmds.push(e)
+}
+
+pub fn emit6(mut cmds: Vec<f32>, op: f32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
+    cmds.push(op)
+    cmds.push(6.0)
+    cmds.push(a)
+    cmds.push(b)
+    cmds.push(c)
+    cmds.push(d)
+    cmds.push(e)
+    cmds.push(f)
+}
+
+pub fn viscosity_iters(viscosity: f32) -> f32 {
+    if viscosity <= 0.001 {
+        0.0
+    } else {
+        std.f32.clamp(1.0 + viscosity * 18.0, 1.0, 8.0).to_u32().to_f32()
+    }
+}
+
+/// Schedule one Navier-Stokes step. Pass order lives here, in Blood.
+pub fn schedule_step(
+    mut cmds: Vec<f32>,
+    dt: f32,
+    vel_dissipation: f32,
+    dye_dissipation: f32,
+    curl: f32,
+    viscosity: f32,
+    pressure: f32,
+    pressure_iters: u32,
+) {
+    emit2(mut cmds, OP_ADVECT_VEL, dt, vel_dissipation)
+    emit(mut cmds, OP_CURL)
+    emit2(mut cmds, OP_VORTICITY, curl, dt)
+    let visc = viscosity_iters(viscosity)
+    if visc > 0.0 {
+        emit2(mut cmds, OP_VISCOSITY, viscosity, visc)
+    }
+    emit(mut cmds, OP_DIVERGENCE)
+    emit1(mut cmds, OP_PRESSURE_CLEAR, pressure)
+    emit1(mut cmds, OP_PRESSURE, pressure_iters.to_f32())
+    emit(mut cmds, OP_GRADIENT)
+    emit2(mut cmds, OP_ADVECT_DYE, dt, dye_dissipation)
+}
