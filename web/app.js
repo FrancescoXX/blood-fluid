@@ -1157,6 +1157,14 @@
     });
 
     const hud = document.getElementById("hud");
+    const dock = document.getElementById("dock");
+    function syncDockSpace() {
+      const gap = 10;
+      const space = Math.ceil(window.innerHeight - dock.getBoundingClientRect().top + gap);
+      document.documentElement.style.setProperty("--dock-space", space + "px");
+    }
+    syncDockSpace();
+    window.addEventListener("resize", syncDockSpace);
     if (window.innerWidth < 820 || window.innerHeight < 520) {
       hud.classList.add("collapsed");
       document.getElementById("hud-toggle").textContent = "Show controls";
@@ -1307,6 +1315,7 @@
           hud.classList.add("collapsed");
           document.getElementById("hud-toggle").textContent = "Show controls";
         }
+        syncDockSpace();
       }, 120);
     });
 
