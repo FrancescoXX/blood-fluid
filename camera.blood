@@ -59,16 +59,27 @@ pub fn vnorm(a: Vec3) -> Vec3 {
     if l < 0.000001 { v3(0.0, 1.0, 0.0) } else { vmul(a, 1.0 / l) }
 }
 
-pub fn camera_eye(c: Camera) -> Vec3 {
+/// Pull the camera back on tall screens so the square pool stays in frame.
+pub fn camera_fit_dist(c: Camera, aspect: f32) -> f32 {
+    let a = if aspect < 0.05 { 0.05 } else { aspect }
+    if a < 1.0 {
+        c.dist * std.f32.min(1.2 / a, 2.35)
+    } else {
+        c.dist
+    }
+}
+
+pub fn camera_eye(c: Camera, aspect: f32) -> Vec3 {
+    let dist = camera_fit_dist(c, aspect)
     let cp = std.f32.cos(c.pitch)
     let sp = std.f32.sin(c.pitch)
     let cy = std.f32.cos(c.yaw)
     let sy = std.f32.sin(c.yaw)
-    v3(c.dist * cp * sy, c.dist * sp, c.dist * cp * cy)
+    v3(dist * cp * sy, dist * sp, dist * cp * cy)
 }
 
-pub fn camera_basis(c: Camera) -> (Vec3, Vec3, Vec3, Vec3) {
-    let eye = camera_eye(c)
+pub fn camera_basis(c: Camera, aspect: f32) -> (Vec3, Vec3, Vec3, Vec3) {
+    let eye = camera_eye(c, aspect)
     let target = v3(0.0, 0.08, 0.0)
     let forward = vnorm(vsub(target, eye))
     let world_up = v3(0.0, 1.0, 0.0)
@@ -140,7 +151,7 @@ pub fn mat4_look_at(eye: Vec3, target: Vec3, up: Vec3) -> [f32; 16] {
 }
 
 pub fn camera_view_proj(c: Camera, aspect: f32) -> [f32; 16] {
-    let eye = camera_eye(c)
+    let eye = camera_eye(c, aspect)
     let view = mat4_look_at(eye, v3(0.0, 0.08, 0.0), v3(0.0, 1.0, 0.0))
     let proj = mat4_perspective(c.fov, aspect, 0.08, 24.0)
     mat4_mul(proj, view)
@@ -158,15 +169,15 @@ pub fn camera_zoom(mut c: Camera, delta: f32) {
 
 pub fn camera_tick(mut c: Camera, dt: f32, attract: bool) {
     if c.auto_orbit && attract {
-        c.yaw += dt * 0.12
-        c.pitch = 0.82 + 0.08 * std.f32.sin(c.yaw * 0.7)
+        c.yaw += dt * 0.07
+        c.pitch = 0.90 + 0.035 * std.f32.sin(c.yaw * 0.7)
     }
 }
 
 /// Intersect a camera ray through NDC with the fluid plane y = 0.
 /// Returns (hit, u, v) with u/v in 0..1 when the ray hits the pool.
 pub fn camera_hit_uv(c: Camera, ndc_x: f32, ndc_y: f32, aspect: f32) -> (bool, f32, f32) {
-    let basis = camera_basis(c)
+    let basis = camera_basis(c, aspect)
     let eye = basis.0
     let forward = basis.1
     let right = basis.2

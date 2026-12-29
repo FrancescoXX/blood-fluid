@@ -121,6 +121,16 @@ pub fn fluid_hit(h: u64, ndc_x: f32, ndc_y: f32, mut out: [f32]) -> u32 {
     })
 }
 
+@export("fluid_set_quality")
+pub fn fluid_set_quality(h: u64, tier: u32) {
+    std.hot.with_box_mut(h, { mut e: Engine => engine_set_quality(mut e, tier) })
+}
+
+@export("fluid_quality")
+pub fn fluid_quality(h: u64) -> u32 {
+    std.hot.with_box(h, { e: Engine => engine_quality(e) })
+}
+
 @export("fluid_sim_res")
 pub fn fluid_sim_res(h: u64) -> u32 {
     std.hot.with_box(h, { e: Engine => engine_sim_res(e) })

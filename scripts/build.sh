@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 BLOOD_REQUIRED="0.0.26"
-WASM_SHA256="eca186c5b6f553c058adf8ec809228b6e2264ec082d14cc589c7562bae2e00b1"
+WASM_SHA256="208786c7b69cbb8996f163d7c8771aeeb98cfc95a5e2220e28083d3b6b6084dc"
 
 if ! command -v blood >/dev/null 2>&1; then
   if [ -x "$HOME/.blood/bin/blood" ]; then

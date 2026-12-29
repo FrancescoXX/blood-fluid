@@ -32,7 +32,9 @@
   }
 
   function isMobile() {
-    return window.innerWidth < 720 || window.matchMedia("(pointer: coarse)").matches;
+    const shortSide = Math.min(window.innerWidth, window.innerHeight);
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    return shortSide < 740 || (coarse && window.innerWidth < 980);
   }
 
   async function loadWasm() {
@@ -336,11 +338,15 @@
   uniform float uSunOn;
   uniform float uSpecular;
   uniform float uSss;
+  uniform float uBloomIntensity;
   uniform float uTime;
   out vec4 o;
   vec3 tonemap(vec3 c) {
     c = max(c, vec3(0.0));
-    return c / (c + vec3(0.85));
+    return c / (c + vec3(0.78));
+  }
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
   }
   void main() {
     vec3 c = texture(uDye, vUv).rgb;
@@ -350,21 +356,26 @@
     vec3 bc = texture(uDye, vB).rgb;
     float dx = length(rc) - length(lc);
     float dy = length(tc) - length(bc);
-    vec3 n = normalize(vec3(dx * 2.4, dy * 2.4, max(length(uTexel) * 18.0, 0.08)));
-    vec3 l = normalize(vec3(0.35, 0.55, 0.85));
+    vec3 n = normalize(vec3(dx * 2.2, dy * 2.2, max(length(uTexel) * 16.0, 0.08)));
+    vec3 l = normalize(vec3(0.25, 0.45, 0.86));
     vec3 v = vec3(0.0, 0.0, 1.0);
     vec3 h = normalize(l + v);
-    float diff = clamp(dot(n, l) * 0.55 + 0.55, 0.35, 1.15);
-    float spec = pow(max(dot(n, h), 0.0), 48.0) * uSpecular;
+    float diff = clamp(dot(n, l) * 0.45 + 0.62, 0.42, 1.12);
+    float spec = pow(max(dot(n, h), 0.0), 36.0) * uSpecular * 0.28;
     float dens = length(c);
-    vec3 sss = c * dens * uSss * 0.35;
+    vec3 sss = c * dens * uSss * 0.22;
     if (uShading > 0.5) c = c * diff + vec3(spec) + sss;
     float rays = uSunOn > 0.5 ? texture(uSun, vUv).r : 1.0;
-    c *= mix(1.0, rays, 0.65);
-    if (uBloomOn > 0.5) c += texture(uBloom, vUv).rgb * rays;
-    float vig = smoothstep(1.25, 0.25, length(vUv - 0.5));
-    c = mix(uBg, c, clamp(dens * 1.8 + 0.08, 0.0, 1.0));
+    c *= rays;
+    if (uBloomOn > 0.5) {
+      vec3 bloom = texture(uBloom, vUv).rgb * uBloomIntensity;
+      bloom += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+      c += bloom * rays;
+    }
+    float vig = smoothstep(1.25, 0.28, length(vUv - 0.5));
+    c = mix(uBg, c, clamp(dens * 1.7 + 0.04, 0.0, 1.0));
     c *= vig;
+    c += (hash(gl_FragCoord.xy + 19.0) - 0.5) / 255.0;
     c = tonemap(c);
     c = pow(c, vec3(0.92));
     o = vec4(c, 1.0);
@@ -418,11 +429,15 @@
   uniform float uSunOn;
   uniform float uSpecular;
   uniform float uSss;
+  uniform float uBloomIntensity;
   uniform float uTime;
   out vec4 o;
   vec3 tonemap(vec3 c) {
     c = max(c, vec3(0.0));
-    return c / (c + vec3(0.8));
+    return c / (c + vec3(0.74));
+  }
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
   }
   float heightAt(vec2 uv) {
     float dens = texture(uHeightMap, uv).r;
@@ -431,7 +446,7 @@
   void main() {
     vec3 dye = texture(uDye, vUv).rgb;
     float cover = clamp(vDens * 0.85, 0.0, 1.0);
-    vec3 body = mix(uBg * 2.2 + vec3(0.025, 0.01, 0.012), dye, cover);
+    vec3 body = mix(uBg * 1.35 + vec3(0.012, 0.006, 0.01), dye, cover);
     float hL = heightAt(vUv - vec2(uTexel.x * 2.5, 0.0));
     float hR = heightAt(vUv + vec2(uTexel.x * 2.5, 0.0));
     float hB = heightAt(vUv - vec2(0.0, uTexel.y * 2.5));
@@ -449,11 +464,16 @@
       c = body * diff + vec3(spec) * (0.45 + fres * 0.8) + sss + body * fres * 0.22;
     }
     float rays = uSunOn > 0.5 ? texture(uSun, vUv).r : 1.0;
-    c *= mix(0.9, rays, 0.55);
-    if (uBloomOn > 0.5) c += texture(uBloom, vUv).rgb * 0.85;
-    float edge = smoothstep(0.0, 0.035, vUv.x) * smoothstep(0.0, 0.035, vUv.y)
-               * smoothstep(0.0, 0.035, 1.0 - vUv.x) * smoothstep(0.0, 0.035, 1.0 - vUv.y);
-    c = mix(uBg * 0.55, c, edge);
+    c *= mix(0.82, rays, 0.7);
+    if (uBloomOn > 0.5) {
+      vec3 bloom = texture(uBloom, vUv).rgb * uBloomIntensity;
+      bloom += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+      c += bloom * 0.9;
+    }
+    float edge = smoothstep(0.0, 0.04, vUv.x) * smoothstep(0.0, 0.04, vUv.y)
+               * smoothstep(0.0, 0.04, 1.0 - vUv.x) * smoothstep(0.0, 0.04, 1.0 - vUv.y);
+    c = mix(uBg * 0.45, c, edge);
+    c += (hash(gl_FragCoord.xy + 7.0) - 0.5) / 255.0;
     c = tonemap(c);
     o = vec4(c, 1.0);
   }`;
@@ -518,7 +538,17 @@
       get read() { return a; },
       get write() { return b; },
       swap() { const t = a; a = b; b = t; },
+      destroy() {
+        destroyFBO(gl, a);
+        destroyFBO(gl, b);
+      },
     };
+  }
+
+  function destroyFBO(gl, target) {
+    if (!target) return;
+    gl.deleteTexture(target.tex);
+    gl.deleteFramebuffer(target.fbo);
   }
 
   function resolution(base, w, h) {
@@ -569,8 +599,62 @@
     let dye, velocity, divergence, curl, pressure, bloom, sunrays, sunTmp, heightA, heightB;
     let bloomChain = [];
     let simRes = 128, dyeRes = 512;
+    let quality = 2;
+    let heightPasses = 5;
+    let meshBuf = gl.createBuffer();
+    let meshIdx = gl.createBuffer();
+    let meshCount = 0;
+    let meshGrid = 0;
+
+    function qualityProfile(tier) {
+      if (tier <= 0) return { bloom: 128, sun: 96, height: 96, mesh: 72, blur: 3, dpr: 1 };
+      if (tier === 1) return { bloom: 160, sun: 128, height: 128, mesh: 96, blur: 4, dpr: 1.25 };
+      if (tier === 2) return { bloom: 224, sun: 160, height: 160, mesh: 120, blur: 5, dpr: 1.6 };
+      return { bloom: 256, sun: 196, height: 192, mesh: 144, blur: 5, dpr: 2 };
+    }
+
+    function destroySimTargets() {
+      if (dye) dye.destroy();
+      if (velocity) velocity.destroy();
+      if (pressure) pressure.destroy();
+      destroyFBO(gl, divergence);
+      destroyFBO(gl, curl);
+      destroyFBO(gl, bloom);
+      destroyFBO(gl, sunrays);
+      destroyFBO(gl, sunTmp);
+      destroyFBO(gl, heightA);
+      destroyFBO(gl, heightB);
+      for (const f of bloomChain) destroyFBO(gl, f);
+      bloomChain = [];
+    }
+
+    function buildMesh(grid) {
+      if (grid === meshGrid && meshCount) return;
+      meshGrid = grid;
+      const gridVerts = [];
+      const gridIdx = [];
+      for (let y = 0; y <= grid; y++) {
+        for (let x = 0; x <= grid; x++) {
+          gridVerts.push(x / grid, y / grid);
+        }
+      }
+      for (let y = 0; y < grid; y++) {
+        for (let x = 0; x < grid; x++) {
+          const i = y * (grid + 1) + x;
+          gridIdx.push(i, i + 1, i + grid + 1, i + 1, i + grid + 2, i + grid + 1);
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gridVerts), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIdx);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(gridIdx), gl.STATIC_DRAW);
+      meshCount = gridIdx.length;
+    }
 
     function initFBOs() {
+      destroySimTargets();
+      const profile = qualityProfile(quality);
+      heightPasses = profile.blur;
       const sim = resolution(simRes, canvas.width, canvas.height);
       const dyeR = resolution(dyeRes, canvas.width, canvas.height);
       dye = createDouble(gl, dyeR.width, dyeR.height, internalRGBA, gl.RGBA, type, filter);
@@ -578,21 +662,22 @@
       divergence = createFBO(gl, sim.width, sim.height, internalR, gl.RED, type, gl.NEAREST);
       curl = createFBO(gl, sim.width, sim.height, internalR, gl.RED, type, gl.NEAREST);
       pressure = createDouble(gl, sim.width, sim.height, internalR, gl.RED, type, gl.NEAREST);
-      const bres = resolution(mobile ? 160 : 256, canvas.width, canvas.height);
+      const bres = resolution(profile.bloom, canvas.width, canvas.height);
       bloom = createFBO(gl, bres.width, bres.height, internalRGBA, gl.RGBA, type, filter);
-      bloomChain = [];
-      for (let i = 0; i < 7; i++) {
+      const bloomIters = quality <= 0 ? 4 : quality === 1 ? 5 : quality === 2 ? 6 : 7;
+      for (let i = 0; i < bloomIters; i++) {
         const w = bres.width >> (i + 1);
         const h = bres.height >> (i + 1);
         if (w < 2 || h < 2) break;
         bloomChain.push(createFBO(gl, w, h, internalRGBA, gl.RGBA, type, filter));
       }
-      const sres = resolution(mobile ? 128 : 196, canvas.width, canvas.height);
+      const sres = resolution(profile.sun, canvas.width, canvas.height);
       sunrays = createFBO(gl, sres.width, sres.height, internalR, gl.RED, type, filter);
       sunTmp = createFBO(gl, sres.width, sres.height, internalRGBA, gl.RGBA, type, filter);
-      const hres = resolution(mobile ? 128 : 192, canvas.width, canvas.height);
+      const hres = resolution(profile.height, canvas.width, canvas.height);
       heightA = createFBO(gl, hres.width, hres.height, internalR, gl.RED, type, filter);
       heightB = createFBO(gl, hres.width, hres.height, internalR, gl.RED, type, filter);
+      buildMesh(profile.mesh);
     }
 
     function updateHeight() {
@@ -603,7 +688,7 @@
       programs.blur.bind();
       let src = heightA;
       let dst = heightB;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < heightPasses; i++) {
         setTexel(programs.blur, src.texelX * (1.0 + i * 0.35), src.texelY * (1.0 + i * 0.35));
         gl.uniform1i(programs.blur.uniforms.uTex, src.attach(0));
         blit(dst);
@@ -612,28 +697,6 @@
       heightA = src;
       heightB = dst;
     }
-
-    const GRID = mobile ? 96 : 144;
-    const gridVerts = [];
-    const gridIdx = [];
-    for (let y = 0; y <= GRID; y++) {
-      for (let x = 0; x <= GRID; x++) {
-        gridVerts.push(x / GRID, y / GRID);
-      }
-    }
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        const i = y * (GRID + 1) + x;
-        gridIdx.push(i, i + 1, i + GRID + 1, i + 1, i + GRID + 2, i + GRID + 1);
-      }
-    }
-    const meshBuf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gridVerts), gl.STATIC_DRAW);
-    const meshIdx = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIdx);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(gridIdx), gl.STATIC_DRAW);
-    const meshCount = gridIdx.length;
 
     function bindQuad() {
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -661,7 +724,8 @@
     }
 
     function resizeCanvas() {
-      const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+      const profile = qualityProfile(quality);
+      const dpr = Math.min(window.devicePixelRatio || 1, profile.dpr);
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -672,11 +736,28 @@
       return false;
     }
 
-    resizeCanvas();
-    const handle = exp.fluid_init(canvas.clientWidth, canvas.clientHeight, mobile ? 1 : 0, (Math.random() * 1e9) >>> 0);
+    const handle = exp.fluid_init(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, isMobile() ? 1 : 0, (Math.random() * 1e9) >>> 0);
+    quality = exp.fluid_quality(handle);
+    const forcedQuality = new URLSearchParams(location.search).get("quality");
+    if (forcedQuality !== null && forcedQuality !== "") {
+      quality = Math.max(0, Math.min(3, Number(forcedQuality) | 0));
+      exp.fluid_set_quality(handle, quality);
+    }
     simRes = exp.fluid_sim_res(handle);
     dyeRes = exp.fluid_dye_res(handle);
+    resizeCanvas();
     initFBOs();
+
+    function applyQuality(tier) {
+      const next = Math.max(0, Math.min(3, tier | 0));
+      if (next === quality && dye) return;
+      quality = next;
+      exp.fluid_set_quality(handle, quality);
+      simRes = exp.fluid_sim_res(handle);
+      dyeRes = exp.fluid_dye_res(handle);
+      resizeCanvas();
+      initFBOs();
+    }
 
     const CMD_CAP = 8192;
     const cmdPtr = exp.blood_alloc(CMD_CAP * 4, 16) >>> 0;
@@ -926,6 +1007,7 @@
         gl.uniform1f(programs.mesh.uniforms.uSunOn, d.sunOn);
         gl.uniform1f(programs.mesh.uniforms.uSpecular, d.specular);
         gl.uniform1f(programs.mesh.uniforms.uSss, d.sss);
+        gl.uniform1f(programs.mesh.uniforms.uBloomIntensity, d.bloomIntensity || 0.9);
         gl.uniform1f(programs.mesh.uniforms.uTime, d.time);
         gl.drawElements(gl.TRIANGLES, meshCount, gl.UNSIGNED_INT, 0);
         gl.disable(gl.DEPTH_TEST);
@@ -941,6 +1023,7 @@
         gl.uniform1f(programs.display2d.uniforms.uSunOn, d.sunOn);
         gl.uniform1f(programs.display2d.uniforms.uSpecular, d.specular);
         gl.uniform1f(programs.display2d.uniforms.uSss, d.sss);
+        gl.uniform1f(programs.display2d.uniforms.uBloomIntensity, d.bloomIntensity || 0.9);
         gl.uniform1f(programs.display2d.uniforms.uTime, d.time);
         blit(null);
       }
@@ -956,88 +1039,128 @@
     function hitUv(cx, cy) {
       const ndc = clientToNdc(cx, cy);
       exp.fluid_hit(handle, ndc[0], ndc[1], hitPtr, 3);
-      const hit = new Float32Array(exp.memory.buffer, hitPtr, 3).slice();
+      const hit = new Float32Array(exp.memory.buffer, hitPtr, 3);
       return { ok: hit[0] > 0.5, x: hit[1], y: hit[2] };
     }
 
     const pointers = new Map();
-    let orbiting = false;
-    let lastOrbit = [0, 0];
-    let pinchDist = 0;
+    let orbitMode = false;
+    let gesture = null;
+    let lastTouchAt = 0;
 
-    function onDown(id, cx, cy, orbit) {
-      if (orbit) {
-        orbiting = true;
-        lastOrbit = [cx, cy];
-        return;
+    function ignoreSyntheticMouse(e) {
+      if (e.pointerType === "touch" || e.pointerType === "pen") {
+        lastTouchAt = performance.now();
+        return false;
       }
+      return e.pointerType === "mouse" && performance.now() - lastTouchAt < 800;
+    }
+
+    function stopStirring() {
+      for (const [id, p] of pointers) {
+        if (p.stir) {
+          exp.fluid_pointer_up(handle, id);
+          p.stir = false;
+        }
+      }
+    }
+
+    function beginStir(id, cx, cy) {
       const uv = hitUv(cx, cy);
-      if (!uv.ok) return;
-      pointers.set(id, true);
+      const p = pointers.get(id) || { x: cx, y: cy, stir: false };
+      p.x = cx;
+      p.y = cy;
+      p.stir = true;
+      pointers.set(id, p);
       exp.fluid_pointer_down(handle, id, uv.x, uv.y);
     }
-    function onMove(id, cx, cy) {
-      if (orbiting) {
-        exp.fluid_orbit(handle, cx - lastOrbit[0], cy - lastOrbit[1]);
-        lastOrbit = [cx, cy];
-        return;
-      }
-      if (!pointers.get(id)) return;
-      const uv = hitUv(cx, cy);
-      if (!uv.ok) return;
-      exp.fluid_pointer_move(handle, id, uv.x, uv.y);
-    }
-    function onUp(id) {
-      pointers.delete(id);
-      exp.fluid_pointer_up(handle, id);
-      if (pointers.size === 0) orbiting = false;
+
+    function gestureFromPointers() {
+      const pts = Array.from(pointers.values());
+      const a = pts[0];
+      const b = pts[1] || pts[0];
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        dist: Math.hypot(a.x - b.x, a.y - b.y),
+      };
     }
 
     canvas.addEventListener("pointerdown", (e) => {
+      if (ignoreSyntheticMouse(e)) return;
+      e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
-      onDown(e.pointerId, e.clientX, e.clientY, e.button === 2 || e.altKey);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, stir: false });
+      if (pointers.size >= 2 || orbitMode || e.button === 2 || e.altKey) {
+        stopStirring();
+        gesture = gestureFromPointers();
+        return;
+      }
+      beginStir(e.pointerId, e.clientX, e.clientY);
     });
-    canvas.addEventListener("pointermove", (e) => onMove(e.pointerId, e.clientX, e.clientY));
-    canvas.addEventListener("pointerup", (e) => onUp(e.pointerId));
-    canvas.addEventListener("pointercancel", (e) => onUp(e.pointerId));
+    canvas.addEventListener("pointermove", (e) => {
+      if (ignoreSyntheticMouse(e)) return;
+      const current = pointers.get(e.pointerId);
+      if (!current) return;
+      current.x = e.clientX;
+      current.y = e.clientY;
+      if (gesture || pointers.size >= 2 || orbitMode) {
+        if (!gesture) gesture = gestureFromPointers();
+        const next = gestureFromPointers();
+        exp.fluid_orbit(handle, next.x - gesture.x, next.y - gesture.y);
+        if (pointers.size >= 2) {
+          exp.fluid_zoom(handle, (gesture.dist - next.dist) * 0.012);
+        }
+        gesture = next;
+        return;
+      }
+      if (!current.stir) return;
+      const uv = hitUv(e.clientX, e.clientY);
+      exp.fluid_pointer_move(handle, e.pointerId, uv.x, uv.y);
+    });
+    function endPointer(e) {
+      if (ignoreSyntheticMouse(e)) return;
+      const current = pointers.get(e.pointerId);
+      if (!current) return;
+      if (current.stir) exp.fluid_pointer_up(handle, e.pointerId);
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) {
+        gesture = null;
+        return;
+      }
+      if (pointers.size === 1 && !orbitMode) {
+        gesture = null;
+        const [id, p] = pointers.entries().next().value;
+        beginStir(id, p.x, p.y);
+        return;
+      }
+      gesture = gestureFromPointers();
+    }
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       exp.fluid_zoom(handle, e.deltaY * 0.0015);
     }, { passive: false });
 
-    canvas.addEventListener("touchstart", (e) => {
-      if (e.touches.length === 2) {
-        orbiting = true;
-        const a = e.touches[0], b = e.touches[1];
-        lastOrbit = [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
-        pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      }
-    }, { passive: true });
-    canvas.addEventListener("touchmove", (e) => {
-      if (e.touches.length === 2) {
-        const a = e.touches[0], b = e.touches[1];
-        const mx = (a.clientX + b.clientX) / 2;
-        const my = (a.clientY + b.clientY) / 2;
-        exp.fluid_orbit(handle, mx - lastOrbit[0], my - lastOrbit[1]);
-        lastOrbit = [mx, my];
-        const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-        exp.fluid_zoom(handle, (pinchDist - dist) * 0.01);
-        pinchDist = dist;
-      }
-    }, { passive: true });
-
     window.addEventListener("keydown", (e) => {
       if (e.code === "Space") {
         e.preventDefault();
         exp.fluid_burst(handle);
       }
+      if (e.key >= "1" && e.key <= "5") {
+        const id = Number(e.key) - 1;
+        exp.fluid_set_preset(handle, id);
+        refreshPresetUI(id);
+      }
     });
 
     const hud = document.getElementById("hud");
-    if (window.innerWidth < 720) {
+    if (window.innerWidth < 820 || window.innerHeight < 520) {
       hud.classList.add("collapsed");
       document.getElementById("hud-toggle").textContent = "Show controls";
+      document.getElementById("hint").textContent = "Drag to stir · two fingers to orbit and pinch · Burst for a splash";
     }
     document.getElementById("hud-toggle").addEventListener("click", () => {
       const collapsed = hud.classList.toggle("collapsed");
@@ -1086,6 +1209,11 @@
       document.getElementById("btn-3d").classList.toggle("active", exp.fluid_mode_3d(handle) === 1);
       document.getElementById("btn-3d").textContent = exp.fluid_mode_3d(handle) === 1 ? "3D orbit" : "2D flat";
     });
+    document.getElementById("btn-orbit").addEventListener("click", () => {
+      orbitMode = !orbitMode;
+      document.getElementById("btn-orbit").classList.toggle("active", orbitMode);
+    });
+    document.getElementById("btn-burst").addEventListener("click", () => exp.fluid_burst(handle));
     document.getElementById("btn-bloom").addEventListener("click", () => {
       exp.fluid_toggle_bloom(handle);
       document.getElementById("btn-bloom").classList.toggle("active", exp.fluid_get_param(handle, 11) > 0.5);
@@ -1098,12 +1226,24 @@
     });
     document.getElementById("btn-clear").addEventListener("click", () => exp.fluid_clear(handle));
 
+    refreshPresetUI(0);
+    const splat = exp.fluid_get_param(handle, 4);
+    document.getElementById("sl-splat").value = splat;
+    document.getElementById("v-splat").textContent = splat.toFixed(2);
+
     let last = performance.now();
     let frames = 0;
     let fpsStamp = last;
+    let adaptStamp = last;
+    let startedAt = last;
+    let lowWindows = 0;
+    let highWindows = 0;
+    let running = true;
     const glErrors = [];
+    const maxQuality = isMobile() ? 2 : 3;
 
     function frame(now) {
+      if (!running) return;
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
       if (resizeCanvas()) {
@@ -1123,16 +1263,56 @@
 
       frames++;
       if (now - fpsStamp > 400) {
-        fpsEl.textContent = Math.round((frames * 1000) / (now - fpsStamp)) + " fps";
+        const fps = Math.round((frames * 1000) / (now - fpsStamp));
+        fpsEl.textContent = fps + " fps";
         frames = 0;
         fpsStamp = now;
+        if (forcedQuality === null && now - startedAt > 3600 && now - adaptStamp > 1400) {
+          adaptStamp = now;
+          if (fps < 42) {
+            lowWindows++;
+            highWindows = 0;
+            if (lowWindows >= 2 && quality > 0) applyQuality(quality - 1);
+          } else if (fps > 56) {
+            highWindows++;
+            lowWindows = 0;
+            if (highWindows >= 3 && quality < maxQuality) applyQuality(quality + 1);
+          } else {
+            lowWindows = 0;
+            highWindows = 0;
+          }
+        }
       }
       requestAnimationFrame(frame);
     }
 
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        running = false;
+      } else if (!running) {
+        running = true;
+        last = performance.now();
+        requestAnimationFrame(frame);
+      }
+    });
+    window.addEventListener("resize", () => {
+      exp.fluid_resize(handle, canvas.clientWidth, canvas.clientHeight);
+    });
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => {
+        resizeCanvas();
+        exp.fluid_resize(handle, canvas.clientWidth, canvas.clientHeight);
+        initFBOs();
+        if (window.innerHeight < 520) {
+          hud.classList.add("collapsed");
+          document.getElementById("hud-toggle").textContent = "Show controls";
+        }
+      }, 120);
+    });
+
     boot.classList.add("hidden");
     requestAnimationFrame(frame);
-    window.__fluidDebug = { glErrors, exp, handle };
+    window.__fluidDebug = { glErrors, exp, handle, quality: () => quality };
   }
 
   main().catch((err) => {

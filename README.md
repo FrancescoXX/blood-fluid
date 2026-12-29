@@ -22,22 +22,23 @@ A 3D browser fluid simulation: stir a glossy liquid pool, orbit the camera, and 
 - Five presets: Blood, Neon, Cyberpunk, Aurora, and Liquid Chrome
 - Attract mode that keeps the pool moving until you touch it
 - Desktop and mobile input, including two-finger orbit and pinch zoom
-- Static hosting: the built site is HTML, CSS, JS, and a ~44 KB WASM module
+- Adaptive quality that lowers simulation resolution when FPS drops
+- Static hosting: the built site is HTML, CSS, JS, and a ~45 KB WASM module
 
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | Drag / touch | Stir dye and velocity |
-| Space | Multi-splat burst |
-| Right-drag or two fingers | Orbit the 3D camera |
+| Space or **Burst** | Multi-splat burst |
+| Right-drag, **Orbit**, or two fingers | Orbit the 3D camera |
 | Scroll or pinch | Zoom |
 | **3D orbit** / **2D flat** | Switch the view |
 | Preset chips | Blood, Neon, Cyberpunk, Aurora, Chrome |
 | Sliders | Curl, viscosity, dye dissipation, splat size, bloom |
 | Bloom, Pause, Clear | Toggle post-processing, freeze the sim, reset the pool |
 
-On a narrow screen the control panel starts collapsed. Use **Show controls** to open it.
+On a phone the preset bar stays visible and the sliders start collapsed. Use **Show controls** to open them. Keys **1–5** switch presets.
 
 ## How it works
 
@@ -51,15 +52,15 @@ Blood owns:
 - 3D orbit, zoom, and hit-test math
 - the color presets
 
-`web/app.js` is the WebGL2 bridge. It instantiates `fluid.wasm` with no host imports, copies a compact command stream out of the module, and runs the GPU passes: ping-pong framebuffers, optional `EXT_color_buffer_float` targets, bloom, sunrays, and a 3D mesh displaced from a blurred height map.
+`web/app.js` is the WebGL2 bridge. It instantiates `fluid.wasm` with no host imports, copies a compact command stream out of the module, and runs the GPU passes: ping-pong framebuffers, optional `EXT_color_buffer_float` targets, bloom, sunrays, and a 3D mesh displaced from a blurred height map. If the frame rate stays under about 42 FPS, the host steps quality down; if it stays above about 56 FPS, quality steps back up.
 
 | Item | Value |
 | --- | --- |
 | Blood compiler | `0.0.26` (`#9278c48e`) |
 | Target | `wasm32-unknown-unknown` cdylib, `--opt z` |
 | Module | [`public/fluid.wasm`](public/fluid.wasm) |
-| Size | **44734 bytes (43.7 KB)** |
-| SHA-256 | `eca186c5b6f553c058adf8ec809228b6e2264ec082d14cc589c7562bae2e00b1` |
+| Size | **45783 bytes (44.7 KB)** |
+| SHA-256 | `208786c7b69cbb8996f163d7c8771aeeb98cfc95a5e2220e28083d3b6b6084dc` |
 
 The page badge reads the live `.wasm` byte length, so it stays honest after a rebuild.
 

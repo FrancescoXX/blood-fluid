@@ -33,6 +33,25 @@ test "orbit camera hits the fluid pool from the default view" {
     assert hit.2 > 0.2 && hit.2 < 0.8
 }
 
+test "portrait framing still hits the pool center" {
+    let c = camera_default()
+    let hit = camera_hit_uv(c, 0.0, 0.0, 0.46)
+    assert hit.0
+    assert hit.1 > 0.2 && hit.1 < 0.8
+    assert hit.2 > 0.2 && hit.2 < 0.8
+    assert camera_fit_dist(c, 0.46) > c.dist
+}
+
+test "quality tiers change simulation resolution" {
+    let e = engine_new(390.0, 844.0, true, 4)
+    assert engine_quality(e) == 1
+    assert engine_sim_res(e) == 96
+    engine_set_quality(mut e, 0)
+    assert engine_dye_res(e) == 384
+    engine_set_quality(mut e, 3)
+    assert engine_sim_res(e) == 160
+}
+
 test "tick schedules navier-stokes and attract splats" {
     let e = engine_new(1280.0, 720.0, false, 7)
     engine_tick(mut e, 0.016)

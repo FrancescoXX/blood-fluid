@@ -52,6 +52,7 @@ pub struct Engine {
     pub pressure: f32
     pub pressure_iters: u32
     pub preset_id: u32
+    pub quality: u32
     pub color_t: f32
     pub camera: Camera
     pub rng: std.rand.Rng
@@ -92,13 +93,14 @@ pub fn engine_new(width: f32, height: f32, mobile: bool, seed: u64) -> Engine {
         viscosity: 0.04,
         vel_dissipation: p.vel_dissipation,
         dye_dissipation: p.dye_dissipation,
-        splat_radius: 0.28,
+        splat_radius: if mobile { 0.34 } else { 0.28 },
         splat_force: 6200.0,
         bloom: p.bloom,
         sunrays: p.sunrays,
         pressure: 0.8,
-        pressure_iters: if mobile { 14 } else { 22 },
+        pressure_iters: if mobile { 14 } else { 18 },
         preset_id: 0,
+        quality: if mobile { 1 } else { 2 },
         color_t: 0.0,
         camera: camera_default(),
         rng: std.rand.seeded(seed),
@@ -300,7 +302,7 @@ priv fn emit_attract(mut e: Engine, dt: f32) {
         queue_splat(
             mut e, cx, cy,
             dx * dt * 60.0, dy * dt * 60.0,
-            col.0 * 0.22, col.1 * 0.22, col.2 * 0.22,
+            col.0 * 0.08, col.1 * 0.08, col.2 * 0.08,
             e.splat_radius * 0.55,
         )
     }
@@ -339,7 +341,7 @@ priv fn gather_pointer_splats(mut e: Engine) {
 priv fn emit_display(mut e: Engine) {
     let p = preset(e.preset_id)
     let vp = camera_view_proj(e.camera, e.aspect)
-    let eye = camera_eye(e.camera)
+    let eye = camera_eye(e.camera, e.aspect)
     e.cmds.push(OP_DISPLAY)
     e.cmds.push(32.0)
     e.cmds.push(if e.mode_3d { 1.0 } else { 0.0 })
@@ -412,7 +414,7 @@ pub fn engine_tick(mut e: Engine, dt_in: f32) {
 
     if e.bloom_on {
         let p = preset(e.preset_id)
-        emit3(mut e.cmds, OP_BLOOM, p.bloom_threshold, e.bloom, if e.mobile { 5.0 } else { 7.0 })
+        emit3(mut e.cmds, OP_BLOOM, p.bloom_threshold, e.bloom, engine_bloom_iters(e))
     }
     if e.sunrays_on {
         emit1(mut e.cmds, OP_SUNRAYS, e.sunrays)
@@ -428,10 +430,44 @@ pub fn engine_copy_cmds(e: Engine, mut out: [f32]) -> u32 {
     n.to_u32()
 }
 
+pub fn engine_set_quality(mut e: Engine, tier: u32) {
+    let q = if tier > 3 { 3 } else { tier }
+    e.quality = q
+    e.pressure_iters = match q {
+        0 => 12,
+        1 => 14,
+        2 => 18,
+        _ => 22,
+    }
+}
+
+pub fn engine_quality(e: Engine) -> u32 {
+    e.quality
+}
+
 pub fn engine_sim_res(e: Engine) -> u32 {
-    if e.mobile { 96 } else { 144 }
+    match e.quality {
+        0 => 64,
+        1 => 96,
+        2 => 128,
+        _ => 160,
+    }
 }
 
 pub fn engine_dye_res(e: Engine) -> u32 {
-    if e.mobile { 512 } else { 1024 }
+    match e.quality {
+        0 => 384,
+        1 => 512,
+        2 => 768,
+        _ => 1024,
+    }
+}
+
+pub fn engine_bloom_iters(e: Engine) -> f32 {
+    match e.quality {
+        0 => 4.0,
+        1 => 5.0,
+        2 => 6.0,
+        _ => 7.0,
+    }
 }

@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
   <meta name="theme-color" content="#070308">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23110508'/><circle cx='16' cy='18' r='8' fill='%23ff2a3c'/></svg>">
   <title>Blood Fluid — 3D WebGL simulation</title>
   <meta name="description" content="A 3D browser fluid simulation driven by a Blood-compiled WebAssembly Navier-Stokes engine.">
@@ -30,31 +31,33 @@
     </div>
   </header>
 
+  <nav id="dock" class="dock" aria-label="Presets and actions">
+    <div class="row presets" id="presets">
+      <button type="button" data-preset="0" class="chip active">Blood</button>
+      <button type="button" data-preset="1" class="chip">Neon</button>
+      <button type="button" data-preset="2" class="chip">Cyberpunk</button>
+      <button type="button" data-preset="3" class="chip">Aurora</button>
+      <button type="button" data-preset="4" class="chip">Chrome</button>
+    </div>
+    <div class="row actions">
+      <button type="button" id="btn-3d" class="btn active">3D orbit</button>
+      <button type="button" id="btn-orbit" class="btn">Orbit</button>
+      <button type="button" id="btn-burst" class="btn">Burst</button>
+      <button type="button" id="btn-bloom" class="btn active">Bloom</button>
+      <button type="button" id="btn-pause" class="btn">Pause</button>
+      <button type="button" id="btn-clear" class="btn">Clear</button>
+    </div>
+  </nav>
+
   <aside id="hud" class="hud">
     <button id="hud-toggle" class="hud-toggle" type="button" aria-expanded="true">Hide controls</button>
     <div class="hud-body">
-      <div class="row presets" id="presets">
-        <button type="button" data-preset="0" class="chip active">Blood</button>
-        <button type="button" data-preset="1" class="chip">Neon</button>
-        <button type="button" data-preset="2" class="chip">Cyberpunk</button>
-        <button type="button" data-preset="3" class="chip">Aurora</button>
-        <button type="button" data-preset="4" class="chip">Chrome</button>
-      </div>
-
-      <div class="row actions">
-        <button type="button" id="btn-3d" class="btn active">3D orbit</button>
-        <button type="button" id="btn-bloom" class="btn active">Bloom</button>
-        <button type="button" id="btn-pause" class="btn">Pause</button>
-        <button type="button" id="btn-clear" class="btn">Clear</button>
-      </div>
-
-      <label class="slider">Curl / vorticity <input id="sl-curl" type="range" min="0" max="50" step="0.5" value="28"><span id="v-curl">28</span></label>
+      <label class="slider">Curl / vorticity <input id="sl-curl" type="range" min="0" max="50" step="0.5" value="30"><span id="v-curl">30</span></label>
       <label class="slider">Viscosity <input id="sl-visc" type="range" min="0" max="1" step="0.01" value="0.04"><span id="v-visc">0.04</span></label>
-      <label class="slider">Dye dissipation <input id="sl-diss" type="range" min="0" max="4" step="0.01" value="0.55"><span id="v-diss">0.55</span></label>
+      <label class="slider">Dye dissipation <input id="sl-diss" type="range" min="0" max="4" step="0.01" value="0.92"><span id="v-diss">0.92</span></label>
       <label class="slider">Splat size <input id="sl-splat" type="range" min="0.05" max="1" step="0.01" value="0.28"><span id="v-splat">0.28</span></label>
-      <label class="slider">Bloom <input id="sl-bloom" type="range" min="0" max="2" step="0.01" value="0.92"><span id="v-bloom">0.92</span></label>
-
-      <p class="hint">Drag to stir · Space burst · right-drag or two fingers to orbit · scroll to zoom</p>
+      <label class="slider">Bloom <input id="sl-bloom" type="range" min="0" max="2" step="0.01" value="0.98"><span id="v-bloom">0.98</span></label>
+      <p class="hint" id="hint">Drag to stir · Space or Burst · right-drag or two fingers to orbit · scroll to zoom</p>
     </div>
   </aside>
 
