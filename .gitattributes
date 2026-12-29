@@ -1,0 +1,10 @@
+# GitHub Linguist does not know Blood, so .blood files are not counted.
+# Do not map them onto another language.
+
+# Local build output, if a checkout still has it.
+public/** linguist-generated=true
+dist/** linguist-generated=true
+web/fluid.wasm linguist-generated=true
+
+# README captures
+docs/** linguist-documentation=true

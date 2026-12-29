@@ -1,0 +1,194 @@
+namespace fluid
+
+pub const PTR_DOWN: u32 = 0
+pub const PTR_MOVE: u32 = 1
+pub const PTR_UP: u32 = 2
+
+pub const FLAG_TOUCH: u32 = 1
+pub const FLAG_ALT: u32 = 2
+
+@derive(Copy)
+pub struct Touch {
+    pub id: i32
+    pub x: f32
+    pub y: f32
+    pub stir: bool
+}
+
+pub fn engine_set_canvas_rect(mut e: Engine, left: f32, top: f32, width: f32, height: f32) {
+    e.rect_l = left
+    e.rect_t = top
+    e.rect_w = if width < 1.0 { 1.0 } else { width }
+    e.rect_h = if height < 1.0 { 1.0 } else { height }
+}
+
+priv fn find_touch(e: Engine, id: i32) -> Option<u64> {
+    for i in 0..e.touches.len() {
+        if e.touches[i].id == id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn client_hit(e: Engine, cx: f32, cy: f32) -> (f32, f32) {
+    let ndc_x = ((cx - e.rect_l) / e.rect_w) * 2.0 - 1.0
+    let ndc_y = (1.0 - (cy - e.rect_t) / e.rect_h) * 2.0 - 1.0
+    if e.mode_3d {
+        let hit = camera_hit_uv(e.camera, ndc_x, ndc_y, e.aspect)
+        (hit.1, hit.2)
+    } else {
+        (ndc_x * 0.5 + 0.5, ndc_y * 0.5 + 0.5)
+    }
+}
+
+priv fn stop_stirring(mut e: Engine) {
+    for i in 0..e.touches.len() {
+        if e.touches[i].stir {
+            engine_pointer_up(mut e, e.touches[i].id)
+            e.touches[i].stir = false
+        }
+    }
+}
+
+priv fn begin_stir(mut e: Engine, id: i32, cx: f32, cy: f32) {
+    let uv = client_hit(e, cx, cy)
+    if find_touch(e, id) is .Some(i) {
+        e.touches[i].x = cx
+        e.touches[i].y = cy
+        e.touches[i].stir = true
+    }
+    engine_pointer_down(mut e, id, uv.0, uv.1)
+}
+
+priv fn gesture_sample(e: Engine) -> (f32, f32, f32) {
+    if e.touches.len() == 0 {
+        (0.0, 0.0, 0.0)
+    } else {
+        let a = e.touches[0]
+        let b = if e.touches.len() > 1 { e.touches[1] } else { a }
+        let dx = a.x - b.x
+        let dy = a.y - b.y
+        ((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, std.f32.sqrt(dx * dx + dy * dy))
+    }
+}
+
+priv fn ignore_pointer(mut e: Engine, flags: u32, now_ms: f32) -> bool {
+    if (flags & FLAG_TOUCH) != 0 {
+        e.last_touch_ms = now_ms
+        false
+    } else {
+        now_ms - e.last_touch_ms < 800.0 && e.last_touch_ms > 0.0
+    }
+}
+
+/// Raw pointer event from the host. Gesture choice, orbit, pinch, and stir live here.
+pub fn engine_pointer_event(mut e: Engine, phase: u32, id: i32, cx: f32, cy: f32, button: i32, flags: u32, now_ms: f32) {
+    if ignore_pointer(mut e, flags, now_ms) {
+        return
+    }
+    if phase == PTR_DOWN {
+        if find_touch(e, id) is .Some(i) {
+            e.touches[i].x = cx
+            e.touches[i].y = cy
+            e.touches[i].stir = false
+        } else {
+            e.touches.push(Touch { id, x: cx, y: cy, stir: false })
+        }
+        let orbit = e.touches.len() >= 2 || e.orbit_mode || button == 2 || (flags & FLAG_ALT) != 0
+        if orbit {
+            stop_stirring(mut e)
+            let g = gesture_sample(e)
+            e.gesture_on = true
+            e.gest_x = g.0
+            e.gest_y = g.1
+            e.gest_dist = g.2
+        } else {
+            begin_stir(mut e, id, cx, cy)
+        }
+        return
+    }
+    if find_touch(e, id) is .None {
+        return
+    }
+    if phase == PTR_MOVE {
+        if find_touch(e, id) is .Some(i) {
+            e.touches[i].x = cx
+            e.touches[i].y = cy
+        }
+        if e.gesture_on || e.touches.len() >= 2 || e.orbit_mode {
+            if !e.gesture_on {
+                let g0 = gesture_sample(e)
+                e.gesture_on = true
+                e.gest_x = g0.0
+                e.gest_y = g0.1
+                e.gest_dist = g0.2
+            }
+            let next = gesture_sample(e)
+            engine_orbit(mut e, next.0 - e.gest_x, next.1 - e.gest_y)
+            if e.touches.len() >= 2 {
+                engine_zoom(mut e, (e.gest_dist - next.2) * 0.012)
+            }
+            e.gest_x = next.0
+            e.gest_y = next.1
+            e.gest_dist = next.2
+            return
+        }
+        if find_touch(e, id) is .Some(i) {
+            if e.touches[i].stir {
+                let uv = client_hit(e, cx, cy)
+                engine_pointer_move(mut e, id, uv.0, uv.1)
+            }
+        }
+        return
+    }
+    // PTR_UP or cancel
+    let was_stir = false
+    if find_touch(e, id) is .Some(i) {
+        was_stir = e.touches[i].stir
+    }
+    if was_stir {
+        engine_pointer_up(mut e, id)
+    }
+    if find_touch(e, id) is .Some(i) {
+        let last = e.touches.len() - 1
+        e.touches[i] = e.touches[last]
+        e.touches.pop() catch { NotFound => Touch { id: -1, x: 0.0, y: 0.0, stir: false } }
+    }
+    if e.touches.len() == 0 {
+        e.gesture_on = false
+        return
+    }
+    if e.touches.len() == 1 && !e.orbit_mode {
+        e.gesture_on = false
+        let t = e.touches[0]
+        begin_stir(mut e, t.id, t.x, t.y)
+        return
+    }
+    let g = gesture_sample(e)
+    e.gesture_on = true
+    e.gest_x = g.0
+    e.gest_y = g.1
+    e.gest_dist = g.2
+}
+
+pub fn engine_wheel(mut e: Engine, delta_y: f32) {
+    engine_zoom(mut e, delta_y * 0.0015)
+}
+
+/// Space bursts. Digit keys 1-5 select presets. Returns 1 when the UI should refresh.
+pub fn engine_key(mut e: Engine, key: u32) -> u32 {
+    if key == 32 {
+        engine_burst(mut e, 8 + e.rng.below(10).to_u32())
+        1
+    } else if key >= 49 && key <= 53 {
+        engine_apply_preset(mut e, key - 49)
+        1
+    } else {
+        0
+    }
+}
+
+pub fn engine_toggle_orbit_mode(mut e: Engine) {
+    e.orbit_mode = !e.orbit_mode
+}

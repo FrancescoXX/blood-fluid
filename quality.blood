@@ -1,0 +1,149 @@
+namespace fluid
+
+/// Host-facing quality profile. Blood decides the tier; JS only allocates what these numbers name.
+pub fn quality_bloom_res(tier: u32) -> u32 {
+    match tier {
+        0 => 128,
+        1 => 160,
+        2 => 224,
+        _ => 256,
+    }
+}
+
+pub fn quality_sun_res(tier: u32) -> u32 {
+    match tier {
+        0 => 96,
+        1 => 128,
+        2 => 160,
+        _ => 196,
+    }
+}
+
+pub fn quality_height_res(tier: u32) -> u32 {
+    match tier {
+        0 => 96,
+        1 => 128,
+        2 => 160,
+        _ => 192,
+    }
+}
+
+pub fn quality_mesh_grid(tier: u32) -> u32 {
+    match tier {
+        0 => 72,
+        1 => 96,
+        2 => 120,
+        _ => 144,
+    }
+}
+
+pub fn quality_blur_passes(tier: u32) -> u32 {
+    match tier {
+        0 => 3,
+        1 => 4,
+        _ => 5,
+    }
+}
+
+pub fn quality_dpr_cap(tier: u32) -> f32 {
+    match tier {
+        0 => 1.0,
+        1 => 1.25,
+        2 => 1.6,
+        _ => 2.0,
+    }
+}
+
+pub fn quality_bloom_iters(tier: u32) -> u32 {
+    match tier {
+        0 => 4,
+        1 => 5,
+        2 => 6,
+        _ => 7,
+    }
+}
+
+pub fn quality_max_tier(mobile: bool) -> u32 {
+    if mobile { 2 } else { 3 }
+}
+
+/// Fit a square simulation grid to the canvas aspect. Matches the previous host math.
+pub fn fit_res(base: u32, canvas_w: f32, canvas_h: f32) -> (u32, u32) {
+    let w = if canvas_w < 1.0 { 1.0 } else { canvas_w }
+    let h = if canvas_h < 1.0 { 1.0 } else { canvas_h }
+    let aspect = w / h
+    if aspect < 1.0 {
+        (base, round_u32(base.to_f32() / aspect))
+    } else {
+        (round_u32(base.to_f32() * aspect), base)
+    }
+}
+
+pub fn backing_size(css: f32, device_dpr: f32, cap: f32) -> u32 {
+    let dpr = if device_dpr < 1.0 { 1.0 } else { std.f32.min(device_dpr, cap) }
+    let px = css * dpr
+    let n = if px < 1.0 { 1 } else { px.to_u32() }
+    if n < 1 { 1 } else { n }
+}
+
+priv fn round_u32(x: f32) -> u32 {
+    if x < 0.0 { 0 } else { (x + 0.5).to_u32() }
+}
+
+pub fn engine_bloom_res(e: Engine) -> u32 { quality_bloom_res(e.quality) }
+pub fn engine_sun_res(e: Engine) -> u32 { quality_sun_res(e.quality) }
+pub fn engine_height_res(e: Engine) -> u32 { quality_height_res(e.quality) }
+pub fn engine_mesh_grid(e: Engine) -> u32 { quality_mesh_grid(e.quality) }
+pub fn engine_blur_passes(e: Engine) -> u32 { quality_blur_passes(e.quality) }
+pub fn engine_dpr_cap(e: Engine) -> f32 { quality_dpr_cap(e.quality) }
+
+/// Count frames and step quality. Returns bit 0 when the tier changed, bit 1 when FPS updated.
+pub fn engine_note_frame(mut e: Engine, now_ms: f32) -> u32 {
+    if e.clock_started == 0.0 {
+        e.clock_started = now_ms
+        e.fps_stamp = now_ms
+        e.adapt_stamp = now_ms
+    }
+    e.fps_frames += 1
+    let flags: u32 = 0
+    if now_ms - e.fps_stamp > 400.0 {
+        let elapsed = now_ms - e.fps_stamp
+        let fps = if elapsed < 1.0 { 0 } else { ((e.fps_frames.to_f32() * 1000.0) / elapsed + 0.5).to_u32() }
+        e.fps = fps
+        e.fps_frames = 0
+        e.fps_stamp = now_ms
+        flags = flags | 2
+        if !e.quality_locked && now_ms - e.clock_started > 3600.0 && now_ms - e.adapt_stamp > 1400.0 {
+            e.adapt_stamp = now_ms
+            let before = e.quality
+            if fps < 42 {
+                e.low_windows += 1
+                e.high_windows = 0
+                if e.low_windows >= 2 && e.quality > 0 {
+                    engine_set_quality(mut e, e.quality - 1)
+                    e.low_windows = 0
+                }
+            } else if fps > 56 {
+                e.high_windows += 1
+                e.low_windows = 0
+                let cap = quality_max_tier(e.mobile)
+                if e.high_windows >= 3 && e.quality < cap {
+                    engine_set_quality(mut e, e.quality + 1)
+                    e.high_windows = 0
+                }
+            } else {
+                e.low_windows = 0
+                e.high_windows = 0
+            }
+            if e.quality != before {
+                flags = flags | 1
+            }
+        }
+    }
+    flags
+}
+
+pub fn engine_lock_quality(mut e: Engine, tier: u32) {
+    e.quality_locked = true
+    engine_set_quality(mut e, tier)
+}

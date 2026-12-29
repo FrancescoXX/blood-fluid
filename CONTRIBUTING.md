@@ -8,16 +8,16 @@ Install Blood `0.0.26`, Clang, and `wasm-ld`, then build:
 
 ```sh
 ./scripts/build.sh
-python3 -m http.server 4173 --bind 127.0.0.1 --directory public
+python3 -m http.server 4173 --bind 127.0.0.1 --directory web
 ```
 
 Run the Blood tests with `blood test`.
 
 ## What to change
 
-- Simulation, camera, presets, and the WASM ABI live in the `*.blood` files.
-- WebGL2 shaders, the HUD, and input live in `web/`.
-- `public/` is the built static site. Rebuild it before you commit a Blood or web change so `public/fluid.wasm` stays in sync.
+- Simulation, camera, presets, input, gestures, adaptive quality, and UI state live in the `*.blood` files.
+- `web/app.js` is the WebGL2 and DOM bridge. `web/index.html` and `web/style.css` are the page.
+- Rebuild before you commit a Blood change so `web/fluid.wasm` stays in sync. `public/` is generated and gitignored.
 
 ## Pull requests
 

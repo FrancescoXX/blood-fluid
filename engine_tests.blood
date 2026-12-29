@@ -74,6 +74,63 @@ test "pause skips simulation passes" {
     assert cmds_have(e, OP_DISPLAY)
 }
 
+test "one finger stirs and two fingers orbit" {
+    let e = engine_new(800.0, 600.0, false, 11)
+    engine_set_canvas_rect(mut e, 0.0, 0.0, 800.0, 600.0)
+    engine_pointer_event(mut e, PTR_DOWN, 1, 400.0, 300.0, 0, 0, 1000.0)
+    engine_pointer_event(mut e, PTR_MOVE, 1, 460.0, 300.0, 0, 0, 1016.0)
+    engine_tick(mut e, 0.016)
+    assert cmds_have(e, OP_SPLAT_DYE)
+    let yaw = e.camera.yaw
+    engine_pointer_event(mut e, PTR_DOWN, 2, 500.0, 320.0, 0, FLAG_TOUCH, 1100.0)
+    engine_pointer_event(mut e, PTR_MOVE, 2, 540.0, 320.0, 0, FLAG_TOUCH, 1116.0)
+    assert e.camera.yaw != yaw
+}
+
+test "adaptive quality drops after two slow windows" {
+    let e = engine_new(1280.0, 720.0, false, 5)
+    assert engine_quality(e) == 2
+    // One frame every 500 ms is well under 42 fps. Grace is 3.6 s, then two slow windows.
+    let t = 0.0
+    loop (step: u32 = 0) {
+        if step > 16 { break }
+        engine_note_frame(mut e, t)
+        t += 500.0
+        continue(step + 1)
+    }
+    assert engine_quality(e) < 2
+}
+
+test "locked quality ignores slow frames" {
+    let e = engine_new(1280.0, 720.0, false, 5)
+    engine_lock_quality(mut e, 2)
+    let t = 0.0
+    loop (step: u32 = 0) {
+        if step > 16 { break }
+        engine_note_frame(mut e, t)
+        t += 500.0
+        continue(step + 1)
+    }
+    assert engine_quality(e) == 2
+}
+
+test "mesh grid matches the quality tier" {
+    assert quality_mesh_grid(0) == 72
+    assert quality_mesh_grid(3) == 144
+    assert mesh_vert_floats(2) == 18
+    assert mesh_index_count(2) == 24
+    let verts: [f32; 18] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    assert mesh_write_verts(2, mut verts) == 18
+    assert verts[16] == 1.0
+    assert verts[17] == 1.0
+}
+
+test "phone viewports collapse the slider panel" {
+    assert hud_should_collapse(390.0, 844.0)
+    assert hud_should_collapse(844.0, 390.0)
+    assert !hud_should_collapse(1440.0, 900.0)
+}
+
 priv fn cmds_have(e: Engine, op: f32) -> bool {
     let n = e.cmds.len()
     loop (i: u64 = 0) {

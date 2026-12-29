@@ -59,6 +59,28 @@ pub struct Engine {
     pub pointers: Vec<Pointer>
     pub splats: Vec<Splat>
     pub cmds: Vec<f32>
+    pub touches: Vec<Touch>
+    pub orbit_mode: bool
+    pub gesture_on: bool
+    pub gest_x: f32
+    pub gest_y: f32
+    pub gest_dist: f32
+    pub last_touch_ms: f32
+    pub rect_l: f32
+    pub rect_t: f32
+    pub rect_w: f32
+    pub rect_h: f32
+    pub hud_collapsed: bool
+    pub view_w: f32
+    pub view_h: f32
+    pub quality_locked: bool
+    pub clock_started: f32
+    pub fps_stamp: f32
+    pub adapt_stamp: f32
+    pub fps_frames: u32
+    pub fps: u32
+    pub low_windows: u32
+    pub high_windows: u32
 }
 
 pub fn pointer_blank() -> Pointer {
@@ -107,6 +129,28 @@ pub fn engine_new(width: f32, height: f32, mobile: bool, seed: u64) -> Engine {
         pointers: [],
         splats: [],
         cmds: Vec.with_capacity(1024),
+        touches: [],
+        orbit_mode: false,
+        gesture_on: false,
+        gest_x: 0.0,
+        gest_y: 0.0,
+        gest_dist: 0.0,
+        last_touch_ms: 0.0,
+        rect_l: 0.0,
+        rect_t: 0.0,
+        rect_w: w,
+        rect_h: h,
+        hud_collapsed: mobile,
+        view_w: w,
+        view_h: h,
+        quality_locked: false,
+        clock_started: 0.0,
+        fps_stamp: 0.0,
+        adapt_stamp: 0.0,
+        fps_frames: 0,
+        fps: 0,
+        low_windows: 0,
+        high_windows: 0,
     }
 }
 
@@ -407,8 +451,8 @@ pub fn engine_tick(mut e: Engine, dt_in: f32) {
         )
 
         for s in e.splats {
-            emit5(mut e.cmds, OP_SPLAT_VEL, s.x, s.y, s.dx, s.dy, s.radius)
-            emit6(mut e.cmds, OP_SPLAT_DYE, s.x, s.y, s.r, s.g, s.b, s.radius)
+            emit5(mut e.cmds, OP_SPLAT_VEL, s.x, s.y, s.dx, s.dy, splat_draw_radius(s.radius, e.width, e.height, false))
+            emit6(mut e.cmds, OP_SPLAT_DYE, s.x, s.y, s.r, s.g, s.b, splat_draw_radius(s.radius, e.width, e.height, true))
         }
     }
 
@@ -464,10 +508,5 @@ pub fn engine_dye_res(e: Engine) -> u32 {
 }
 
 pub fn engine_bloom_iters(e: Engine) -> f32 {
-    match e.quality {
-        0 => 4.0,
-        1 => 5.0,
-        2 => 6.0,
-        _ => 7.0,
-    }
+    quality_bloom_iters(e.quality).to_f32()
 }

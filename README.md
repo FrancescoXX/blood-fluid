@@ -23,7 +23,7 @@ A 3D browser fluid simulation: stir a glossy liquid pool, orbit the camera, and 
 - Attract mode that keeps the pool moving until you touch it
 - Desktop and mobile input, including two-finger orbit and pinch zoom
 - Adaptive quality that lowers simulation resolution when FPS drops
-- Static hosting: the built site is HTML, CSS, JS, and a ~45 KB WASM module
+- Static hosting: the site is HTML, CSS, a thin WebGL2 bridge, and a Blood-built WASM module
 
 ## Controls
 
@@ -42,25 +42,43 @@ On a phone the preset bar stays visible and the sliders start collapsed. Use **S
 
 ## How it works
 
-The simulation controller is written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. A small WebGL2 host loads that module and draws the result.
+The simulation is written in [Blood](https://github.com/anomalyco/blood) and compiled to WebAssembly. JavaScript is only the host glue the browser requires.
 
 Blood owns:
 
 - simulation parameters and the Navier-Stokes pass schedule
-- pointer and emitter splats
-- attract-mode swirls
-- 3D orbit, zoom, and hit-test math
-- the color presets
+- pointer, gesture, orbit, pinch, and hit-test math
+- attract-mode swirls and color presets
+- adaptive quality decisions and the resolution profile
+- UI state for presets, sliders, pause, bloom, and the phone control panel
 
-`web/app.js` is the WebGL2 bridge. It instantiates `fluid.wasm` with no host imports, copies a compact command stream out of the module, and runs the GPU passes: ping-pong framebuffers, optional `EXT_color_buffer_float` targets, bloom, sunrays, and a 3D mesh displaced from a blurred height map. If the frame rate stays under about 42 FPS, the host steps quality down; if it stays above about 56 FPS, quality steps back up.
+`web/app.js` instantiates `fluid.wasm` with no host imports, forwards DOM events, and executes the command stream with WebGL2: ping-pong framebuffers, optional `EXT_color_buffer_float` targets, bloom, sunrays, and a 3D mesh. Blood builds that mesh and decides when quality should change.
+
+GitHub's language bar cannot count Blood. The split below is the hand-written source, not the generated copies.
+
+| Source | Lines | Bytes |
+| --- | ---: | ---: |
+| Blood (`*.blood`) | 1,928 | 53,313 |
+| JavaScript host (`web/app.js`) | 1,174 | 43,322 |
+| of which GLSL shader source inside `web/app.js` | 386 | | |
+
+Before this split, the repo carried 1,186 lines / 31,918 bytes of Blood and two copies of a 1,331-line / 48,366-byte `app.js`.
+
+These pieces stay in JavaScript because Blood `0.0.26` on `wasm32-unknown-unknown` cannot call them:
+
+- WebGL2: context creation, shader compile, framebuffers, draws
+- DOM: element lookup, class and text updates, pointer capture
+- Browser services: `fetch` for the module, `requestAnimationFrame`, `matchMedia`, `devicePixelRatio`, and the canvas rectangle
+
+GLSL stays in `web/app.js` because it is program text passed to WebGL, not simulation logic.
 
 | Item | Value |
 | --- | --- |
 | Blood compiler | `0.0.26` (`#9278c48e`) |
 | Target | `wasm32-unknown-unknown` cdylib, `--opt z` |
-| Module | [`public/fluid.wasm`](public/fluid.wasm) |
-| Size | **45783 bytes (44.7 KB)** |
-| SHA-256 | `208786c7b69cbb8996f163d7c8771aeeb98cfc95a5e2220e28083d3b6b6084dc` |
+| Module | [`web/fluid.wasm`](web/fluid.wasm) |
+| Size | **61088 bytes (59.7 KB)** |
+| SHA-256 | `83afa5ff74ca31c5771d37c2a82e0b2ef9df9e61662c2b7765a72f559ecc47af` |
 
 The page badge reads the live `.wasm` byte length, so it stays honest after a rebuild.
 
@@ -69,7 +87,7 @@ The page badge reads the live `.wasm` byte length, so it stays honest after a re
 The committed site in `public/` is static. Any file server works:
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1 --directory public
+python3 -m http.server 4173 --bind 127.0.0.1 --directory web
 ```
 
 Open http://127.0.0.1:4173/
@@ -92,22 +110,21 @@ blood --version   # blood 0.0.26 ...
 ./scripts/build.sh
 ```
 
-The script writes `public/` and `dist/` with `index.html`, `app.js`, `style.css`, and `fluid.wasm`. An unmodified tree built with Blood `0.0.26` and `--opt z` reproduces the committed module byte for byte, including the SHA-256 above.
+The script writes `web/fluid.wasm` and also copies the site into gitignored `public/` and `dist/`. An unmodified tree built with Blood `0.0.26` and `--opt z` reproduces the committed module byte for byte, including the SHA-256 above.
 
 ```sh
 blood test
 ```
 
-Production hosting needs no Node runtime. Point any static host at `public/`.
+Production hosting needs no Node runtime. Point any static host at `web/`.
 
 ## Project structure
 
 ```text
-*.blood              Blood engine, camera, palettes, WASM exports, tests
+*.blood              Blood engine, input, quality, UI state, camera, presets, tests
 package.blood        Blood package manifest
-web/                 Source HUD and WebGL2 renderer
-public/              Built static site, including fluid.wasm
-scripts/build.sh     Blood 0.0.26 WASM build and asset copy
+web/                 Page, stylesheet, WebGL2 bridge, and fluid.wasm
+scripts/build.sh     Blood 0.0.26 WASM build
 docs/                README GIF and screenshots
 ```
 

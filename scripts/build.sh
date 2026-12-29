@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 BLOOD_REQUIRED="0.0.26"
-WASM_SHA256="208786c7b69cbb8996f163d7c8771aeeb98cfc95a5e2220e28083d3b6b6084dc"
+WASM_SHA256="83afa5ff74ca31c5771d37c2a82e0b2ef9df9e61662c2b7765a72f559ecc47af"
 
 if ! command -v blood >/dev/null 2>&1; then
   if [ -x "$HOME/.blood/bin/blood" ]; then
@@ -35,25 +35,25 @@ if ! command -v wasm-ld >/dev/null 2>&1; then
   exit 1
 fi
 
-mkdir -p "$ROOT/public" "$ROOT/dist"
-blood build fluid.main --target wasm32-unknown-unknown --emit cdylib --opt z -o "$ROOT/public/fluid.wasm"
+mkdir -p "$ROOT/web" "$ROOT/public" "$ROOT/dist"
+blood build fluid.main --target wasm32-unknown-unknown --emit cdylib --opt z -o "$ROOT/web/fluid.wasm"
 
-cp "$ROOT/web/index.html" "$ROOT/web/style.css" "$ROOT/web/app.js" "$ROOT/public/"
-cp "$ROOT/public/index.html" "$ROOT/public/style.css" "$ROOT/public/app.js" "$ROOT/public/fluid.wasm" "$ROOT/dist/"
+cp "$ROOT/web/index.html" "$ROOT/web/style.css" "$ROOT/web/app.js" "$ROOT/web/fluid.wasm" "$ROOT/public/"
+cp "$ROOT/web/index.html" "$ROOT/web/style.css" "$ROOT/web/app.js" "$ROOT/web/fluid.wasm" "$ROOT/dist/"
 
-BYTES=$(wc -c < "$ROOT/public/fluid.wasm" | tr -d ' ')
+BYTES=$(wc -c < "$ROOT/web/fluid.wasm" | tr -d ' ')
 KB=$(awk -v b="$BYTES" 'BEGIN { printf "%.1f", b / 1024 }')
 printf '%s\n' "$BYTES" > "$ROOT/public/wasm-bytes.txt"
 printf '%s\n' "$BYTES" > "$ROOT/dist/wasm-bytes.txt"
 
 HASH=""
 if command -v sha256sum >/dev/null 2>&1; then
-  HASH=$(sha256sum "$ROOT/public/fluid.wasm" | awk '{ print $1 }')
+  HASH=$(sha256sum "$ROOT/web/fluid.wasm" | awk '{ print $1 }')
 elif command -v shasum >/dev/null 2>&1; then
-  HASH=$(shasum -a 256 "$ROOT/public/fluid.wasm" | awk '{ print $1 }')
+  HASH=$(shasum -a 256 "$ROOT/web/fluid.wasm" | awk '{ print $1 }')
 fi
 
-echo "built public/fluid.wasm (${KB} KB, ${BYTES} bytes) with ${BLOOD_VERSION}"
+echo "built web/fluid.wasm (${KB} KB, ${BYTES} bytes) with ${BLOOD_VERSION}"
 if [ -n "$HASH" ]; then
   echo "sha256 ${HASH}"
   if [ "$HASH" = "$WASM_SHA256" ]; then

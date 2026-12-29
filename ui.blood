@@ -1,0 +1,104 @@
+namespace fluid
+
+pub const UI_PRESET: u32 = 0
+pub const UI_CURL: u32 = 1
+pub const UI_VISCOSITY: u32 = 2
+pub const UI_DISSIPATION: u32 = 3
+pub const UI_SPLAT: u32 = 4
+pub const UI_BLOOM: u32 = 5
+pub const UI_MODE_3D: u32 = 6
+pub const UI_PAUSED: u32 = 7
+pub const UI_BLOOM_ON: u32 = 8
+pub const UI_ORBIT: u32 = 9
+pub const UI_HUD_COLLAPSED: u32 = 10
+pub const UI_FPS: u32 = 11
+pub const UI_QUALITY: u32 = 12
+pub const UI_MOBILE: u32 = 13
+pub const UI_LEN: u32 = 14
+
+pub const ACT_TOGGLE_3D: u32 = 0
+pub const ACT_TOGGLE_ORBIT: u32 = 1
+pub const ACT_BURST: u32 = 2
+pub const ACT_TOGGLE_BLOOM: u32 = 3
+pub const ACT_TOGGLE_PAUSE: u32 = 4
+pub const ACT_CLEAR: u32 = 5
+pub const ACT_TOGGLE_HUD: u32 = 6
+pub const ACT_PRESET: u32 = 7
+
+pub fn hud_should_collapse(width: f32, height: f32) -> bool {
+    width < 820.0 || height < 520.0
+}
+
+pub fn classify_mobile(width: f32, height: f32, coarse: bool) -> bool {
+    let short = if width < height { width } else { height }
+    short < 740.0 || (coarse && width < 980.0)
+}
+
+pub fn engine_set_viewport(mut e: Engine, width: f32, height: f32) {
+    e.view_w = width
+    e.view_h = height
+    if hud_should_collapse(width, height) && height < 520.0 {
+        e.hud_collapsed = true
+    }
+}
+
+pub fn engine_boot_hud(mut e: Engine, width: f32, height: f32) {
+    e.view_w = width
+    e.view_h = height
+    e.hud_collapsed = hud_should_collapse(width, height)
+}
+
+pub fn engine_ui_action(mut e: Engine, action: u32, arg: u32) {
+    match action {
+        0 => engine_toggle_3d(mut e),
+        1 => engine_toggle_orbit_mode(mut e),
+        2 => {
+            let n = 8 + e.rng.below(10).to_u32()
+            engine_burst(mut e, n)
+        },
+        3 => engine_toggle_bloom(mut e),
+        4 => engine_toggle_pause(mut e),
+        5 => engine_clear(mut e),
+        6 => { e.hud_collapsed = !e.hud_collapsed },
+        7 => engine_apply_preset(mut e, arg),
+        _ => {},
+    }
+}
+
+pub fn engine_ui_value(e: Engine, id: u32) -> f32 {
+    match id {
+        0 => e.preset_id.to_f32(),
+        1 => e.curl,
+        2 => e.viscosity,
+        3 => e.dye_dissipation,
+        4 => e.splat_radius,
+        5 => e.bloom,
+        6 => if e.mode_3d { 1.0 } else { 0.0 },
+        7 => if e.paused { 1.0 } else { 0.0 },
+        8 => if e.bloom_on { 1.0 } else { 0.0 },
+        9 => if e.orbit_mode { 1.0 } else { 0.0 },
+        10 => if e.hud_collapsed { 1.0 } else { 0.0 },
+        11 => e.fps.to_f32(),
+        12 => e.quality.to_f32(),
+        13 => if e.mobile { 1.0 } else { 0.0 },
+        _ => 0.0,
+    }
+}
+
+pub fn engine_copy_ui(e: Engine, mut out: [f32]) -> u32 {
+    let n = if out.len() < UI_LEN.to_u64() { out.len() } else { UI_LEN.to_u64() }
+    for i in 0..n {
+        out[i] = engine_ui_value(e, i.to_u32())
+    }
+    n.to_u32()
+}
+
+/// Final dye-splat radius in UV units, including the landscape stretch the shader expects.
+pub fn splat_draw_radius(radius: f32, canvas_w: f32, canvas_h: f32, dye: bool) -> f32 {
+    let r = radius / 100.0
+    if dye && canvas_w > canvas_h && canvas_h > 0.0 {
+        r * (canvas_w / canvas_h)
+    } else {
+        r
+    }
+}

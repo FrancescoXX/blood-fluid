@@ -1,0 +1,52 @@
+namespace fluid
+
+pub fn mesh_vert_floats(grid: u32) -> u32 {
+    let side = grid + 1
+    side * side * 2
+}
+
+pub fn mesh_index_count(grid: u32) -> u32 {
+    grid * grid * 6
+}
+
+pub fn mesh_write_verts(grid: u32, mut out: [f32]) -> u32 {
+    let side = grid + 1
+    let need = mesh_vert_floats(grid)
+    if out.len() < need.to_u64() || grid == 0 {
+        0
+    } else {
+        let g = grid.to_f32()
+        let i: u64 = 0
+        for y in 0..side {
+            for x in 0..side {
+                out[i] = x.to_f32() / g
+                out[i + 1] = y.to_f32() / g
+                i += 2
+            }
+        }
+        need
+    }
+}
+
+pub fn mesh_write_indices(grid: u32, mut out: [f32]) -> u32 {
+    let need = mesh_index_count(grid)
+    if out.len() < need.to_u64() || grid == 0 {
+        0
+    } else {
+        let side = grid + 1
+        let i: u64 = 0
+        for y in 0..grid {
+            for x in 0..grid {
+                let v = y * side + x
+                out[i] = v.to_f32()
+                out[i + 1] = (v + 1).to_f32()
+                out[i + 2] = (v + side).to_f32()
+                out[i + 3] = (v + 1).to_f32()
+                out[i + 4] = (v + side + 1).to_f32()
+                out[i + 5] = (v + side).to_f32()
+                i += 6
+            }
+        }
+        need
+    }
+}

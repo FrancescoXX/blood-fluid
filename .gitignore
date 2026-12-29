@@ -13,7 +13,8 @@
 *.so
 *.dylib
 
-# Local static output. public/ is the committed site, including fluid.wasm.
+# Generated static copies. Source of truth is web/ plus the Blood build.
+/public
 /dist
 
 # OS / editor
