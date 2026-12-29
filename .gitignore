@@ -1,4 +1,7 @@
+# Blood / native build leftovers
 .blood/
+/target
+/fluid
 *.exe
 *.dll
 *.pdb
@@ -6,7 +9,22 @@
 *.exp
 *.o
 *.obj
-/fluid
-/target
+*.a
+*.so
+*.dylib
+
+# Local static output. public/ is the committed site, including fluid.wasm.
 /dist
+
+# OS / editor
 .DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+*.log
+
+# Secrets
+.env
+.env.*
